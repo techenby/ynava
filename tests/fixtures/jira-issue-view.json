@@ -1,0 +1,11 @@
+{
+  "id": "10001",
+  "self": "https://acme.atlassian.net/rest/api/2/issue/10001",
+  "key": "ABC-123",
+  "fields": {
+    "summary": "Events: attendees can download their badge",
+    "status": { "name": "In Progress" },
+    "assignee": { "displayName": "" },
+    "updated": "2026-12-03T10:15:00.000-0600"
+  }
+}
