@@ -19,10 +19,10 @@ pub async fn find(short_link: &str) -> laravel::Result<Result<Ticket, String>> {
         .query(json!({
             "key": account.api_key.as_str(),
             "token": account.token.as_str(),
-            "fields": "name,shortLink,shortUrl",
+            "fields": "name,shortLink,shortUrl,idShort",
             "list": true,
             "members": true,
-            "member_fields": "fullName",
+            "member_fields": "fullName,avatarUrl",
         }))
         .timeout(15.seconds());
 
@@ -48,6 +48,12 @@ pub async fn find(short_link: &str) -> laravel::Result<Result<Ticket, String>> {
         key: card.short_link,
         title: card.name,
         status: card.list.map(|list| list.name),
+        assignee_avatar_url: card
+            .members
+            .first()
+            .and_then(|member| member.avatar_url.as_ref())
+            .map(|url| format!("{url}/50.png")),
+        card_number: card.id_short,
         assignee: Some(
             card.members
                 .into_iter()
@@ -66,6 +72,7 @@ struct Card {
     name: String,
     short_link: String,
     short_url: String,
+    id_short: Option<i64>,
     list: Option<List>,
     #[serde(default)]
     members: Vec<Member>,
@@ -80,4 +87,5 @@ struct List {
 #[serde(rename_all = "camelCase")]
 struct Member {
     full_name: String,
+    avatar_url: Option<String>,
 }

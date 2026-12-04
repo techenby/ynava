@@ -41,12 +41,19 @@ pub fn parse_issue(json: &str) -> Result<Ticket, String> {
         source: TaskSource::Jira,
         title: present(issue.fields.summary).unwrap_or_else(|| issue.key.clone()),
         status: present(issue.fields.status.and_then(|status| status.name)),
+        assignee_avatar_url: issue
+            .fields
+            .assignee
+            .as_ref()
+            .and_then(|assignee| assignee.avatar_urls.as_ref())
+            .and_then(|urls| urls.large.clone()),
         assignee: present(
             issue
                 .fields
                 .assignee
                 .and_then(|assignee| assignee.display_name),
         ),
+        card_number: None,
         url,
         key: issue.key,
     })
@@ -81,4 +88,12 @@ struct Status {
 struct Assignee {
     #[serde(rename = "displayName")]
     display_name: Option<String>,
+    #[serde(rename = "avatarUrls")]
+    avatar_urls: Option<AvatarUrls>,
+}
+
+#[derive(Deserialize)]
+struct AvatarUrls {
+    #[serde(rename = "48x48")]
+    large: Option<String>,
 }

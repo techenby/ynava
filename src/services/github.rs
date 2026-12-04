@@ -1,6 +1,7 @@
 use laravel::prelude::*;
 use serde::Deserialize;
 
+use crate::models::Checks;
 use crate::services::cli;
 
 /// An open pull request as `gh pr list` reports it.
@@ -15,6 +16,89 @@ pub struct OpenPullRequest {
     pub branch: String,
     #[serde(default, deserialize_with = "author_login")]
     pub author: Option<String>,
+    #[serde(default)]
+    pub is_draft: bool,
+    /// "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", or "" when there's none.
+    #[serde(default)]
+    pub review_decision: Option<String>,
+    #[serde(default)]
+    review_requests: Vec<serde_json::Value>,
+    #[serde(default)]
+    latest_reviews: Vec<Review>,
+    #[serde(default)]
+    status_check_rollup: Vec<Check>,
+}
+
+impl OpenPullRequest {
+    /// How many reviewers' latest review approves it.
+    #[must_use]
+    pub fn approvals(&self) -> i64 {
+        self.latest_reviews
+            .iter()
+            .filter(|review| review.state == "APPROVED")
+            .count() as i64
+    }
+
+    #[must_use]
+    pub fn changes_requested(&self) -> bool {
+        self.review_decision.as_deref() == Some("CHANGES_REQUESTED")
+    }
+
+    #[must_use]
+    pub fn review_requested(&self) -> bool {
+        !self.review_requests.is_empty()
+    }
+
+    /// Failing if any check failed, pending if any hasn't finished, and passing otherwise.
+    #[must_use]
+    pub fn checks(&self) -> Option<Checks> {
+        if self.status_check_rollup.is_empty() {
+            return None;
+        }
+
+        let failed = |check: &Check| {
+            matches!(
+                check.conclusion.as_deref().or(check.state.as_deref()),
+                Some(
+                    "FAILURE"
+                        | "ERROR"
+                        | "TIMED_OUT"
+                        | "CANCELLED"
+                        | "ACTION_REQUIRED"
+                        | "STARTUP_FAILURE"
+                )
+            )
+        };
+        let unfinished = |check: &Check| {
+            check
+                .status
+                .as_deref()
+                .is_some_and(|status| status != "COMPLETED")
+                || matches!(check.state.as_deref(), Some("PENDING" | "EXPECTED"))
+        };
+
+        if self.status_check_rollup.iter().any(failed) {
+            Some(Checks::Failing)
+        } else if self.status_check_rollup.iter().any(unfinished) {
+            Some(Checks::Pending)
+        } else {
+            Some(Checks::Passing)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Review {
+    #[serde(default)]
+    state: String,
+}
+
+/// A check run (`status` and `conclusion`) or a commit status (`state`).
+#[derive(Debug, Clone, Deserialize)]
+struct Check {
+    status: Option<String>,
+    conclusion: Option<String>,
+    state: Option<String>,
 }
 
 /// Every open pull request in `owner/name`, through the `gh` CLI's login on this Mac.
@@ -32,7 +116,7 @@ pub async fn open_pull_requests(full_name: &str) -> Result<Vec<OpenPullRequest>,
         "--limit",
         "1000",
         "--json",
-        "number,title,body,headRefName,author",
+        "number,title,body,headRefName,author,isDraft,reviewDecision,reviewRequests,latestReviews,statusCheckRollup",
     ])
     .timeout(2.minutes())
     .run()

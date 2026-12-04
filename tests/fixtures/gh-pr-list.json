@@ -4,27 +4,111 @@
     "title": "ABC-123: Attendees can download their badge",
     "body": "Adds the download button.",
     "headRefName": "badge-download",
-    "author": { "id": "U_1", "is_bot": false, "login": "alice", "name": "Alice" }
+    "author": {
+      "id": "U_1",
+      "is_bot": false,
+      "login": "alice",
+      "name": "Alice"
+    },
+    "isDraft": false,
+    "reviewDecision": "APPROVED",
+    "reviewRequests": [],
+    "latestReviews": [
+      {
+        "author": {
+          "login": "bob"
+        },
+        "state": "APPROVED"
+      },
+      {
+        "author": {
+          "login": "carol"
+        },
+        "state": "APPROVED"
+      }
+    ],
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "tests",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ]
   },
   {
     "number": 483,
     "title": "Speaker bios on the agenda",
     "body": "",
     "headRefName": "abc-200-speaker-bios",
-    "author": { "id": "U_2", "is_bot": false, "login": "bob", "name": "Bob" }
+    "author": {
+      "id": "U_2",
+      "is_bot": false,
+      "login": "bob",
+      "name": "Bob"
+    },
+    "isDraft": true,
+    "reviewDecision": "",
+    "reviewRequests": [],
+    "latestReviews": [],
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "tests",
+        "status": "IN_PROGRESS",
+        "conclusion": ""
+      }
+    ]
   },
   {
     "number": 484,
     "title": "Read CSV uploads as UTF-8",
     "body": "Found while upgrading Laravel.",
     "headRefName": "dx/csv-encoding",
-    "author": { "id": "U_1", "is_bot": false, "login": "alice", "name": "Alice" }
+    "author": {
+      "id": "U_1",
+      "is_bot": false,
+      "login": "alice",
+      "name": "Alice"
+    },
+    "isDraft": false,
+    "reviewDecision": "REVIEW_REQUIRED",
+    "reviewRequests": [
+      {
+        "__typename": "User",
+        "login": "bob"
+      }
+    ],
+    "latestReviews": [],
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "name": "tests",
+        "status": "COMPLETED",
+        "conclusion": "FAILURE"
+      },
+      {
+        "__typename": "StatusContext",
+        "context": "ci/lint",
+        "state": "SUCCESS"
+      }
+    ]
   },
   {
     "number": 17,
     "title": "Retry flaky queue test",
     "body": "Part of ABC-123 cleanup.",
     "headRefName": "flaky-queue-test",
-    "author": { "id": "U_3", "is_bot": false, "login": "techenby", "name": "Andy" }
+    "author": {
+      "id": "U_3",
+      "is_bot": false,
+      "login": "techenby",
+      "name": "Andy"
+    },
+    "isDraft": false,
+    "reviewDecision": "",
+    "reviewRequests": [],
+    "latestReviews": [],
+    "statusCheckRollup": []
   }
 ]

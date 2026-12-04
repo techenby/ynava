@@ -13,6 +13,51 @@ pub enum TaskSource {
     Trello,
 }
 
+/// Where a task stands, from its Jira or Trello status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStage {
+    InReview,
+    InProgress,
+    ToDo,
+    Done,
+}
+
+impl TaskStage {
+    /// The stages shown on a client's page, in order.
+    pub const SHOWN: [Self; 3] = [Self::InReview, Self::InProgress, Self::ToDo];
+
+    /// "In review" for Jira's "In Review", "Code Review", "QA" or "BA Review", and so on; any status
+    /// it doesn't know is "To do"...
+    #[must_use]
+    pub fn from_status(status: Option<&str>) -> Self {
+        let status = status.unwrap_or_default().trim().to_lowercase();
+
+        match status.as_str() {
+            "done" | "closed" | "resolved" | "released" | "complete" | "completed" | "shipped" => {
+                Self::Done
+            }
+            _ if status.contains("review") || status == "qa" || status.contains("testing") => {
+                Self::InReview
+            }
+            "in progress" | "doing" | "in development" | "development" | "started" | "working" => {
+                Self::InProgress
+            }
+            _ => Self::ToDo,
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::InReview => "In review",
+            Self::InProgress => "In progress",
+            Self::ToDo => "To do",
+            Self::Done => "Done",
+        }
+    }
+}
+
 #[model]
 pub struct Task {
     pub id: i64,
@@ -23,6 +68,9 @@ pub struct Task {
     pub title: String,
     pub status: Option<String>,
     pub assignee: Option<String>,
+    pub assignee_avatar_url: Option<String>,
+    /// A Trello card's number on its board, like 48 for "Trello #48".
+    pub card_number: Option<i64>,
     pub url: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
@@ -31,6 +79,23 @@ pub struct Task {
     pub client: BelongsTo<Client>,
     #[has_many]
     pub pull_requests: HasMany<PullRequest>,
+}
+
+impl Task {
+    #[must_use]
+    pub fn stage(&self) -> TaskStage {
+        TaskStage::from_status(self.status.as_deref())
+    }
+
+    /// "AH-214" for a Jira ticket, "Trello #48" for a Trello card.
+    #[must_use]
+    pub fn label(&self) -> String {
+        match (self.source, self.card_number) {
+            (TaskSource::Jira, _) => self.ticket_key.clone(),
+            (TaskSource::Trello, Some(number)) => format!("Trello #{number}"),
+            (TaskSource::Trello, None) => "Trello".to_owned(),
+        }
+    }
 }
 
 #[factory(Task)]
