@@ -4,7 +4,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn pull_requests_show_under_their_task_or_under_no_ticket(
+async fn pull_requests_show_under_their_task_or_as_needing_attention(
     app: Application,
 ) -> laravel::Result<()> {
     let client = Client::factory().create().await?;
@@ -22,7 +22,7 @@ async fn pull_requests_show_under_their_task_or_under_no_ticket(
             ("task_id", task.id.to_string()),
         ])
         .await
-        .assert_redirect_to(route!(clients::show, &client)?);
+        .assert_redirect_to(route!(clients::edit, &client)?);
     app.post(route!(pull_requests::store, &client)?)
         .form([
             ("repo_id", repo.id.to_string()),
@@ -30,17 +30,18 @@ async fn pull_requests_show_under_their_task_or_under_no_ticket(
             ("task_id", String::new()),
         ])
         .await
-        .assert_redirect_to(route!(clients::show, &client)?);
+        .assert_redirect_to(route!(clients::edit, &client)?);
 
     app.get(route!(clients::show, &client)?)
         .await
         .assert_ok()
         .assert_see("https://github.com/acme/monorepo/pull/482")
         .assert_see_in_order(&[
+            "Needs attention",
+            "monorepo #17",
+            "No task linked",
             task.ticket_key.as_str(),
             "monorepo #482",
-            "No ticket",
-            "monorepo #17",
         ]);
 
     Ok(())

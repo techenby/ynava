@@ -1,7 +1,6 @@
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::http::handlers::clients;
 use crate::models::Task;
 use crate::services::tickets::{self, TicketRef};
 
@@ -12,6 +11,8 @@ pub async fn store(mut task: Task, session: Session) -> laravel::Result<Redirect
                 title: ticket.title,
                 status: ticket.status,
                 assignee: ticket.assignee,
+                assignee_avatar_url: ticket.assignee_avatar_url,
+                card_number: ticket.card_number,
                 url: ticket.url,
             })
             .await?;
@@ -20,5 +21,5 @@ pub async fn store(mut task: Task, session: Session) -> laravel::Result<Redirect
         Err(message) => session.flash("error", message),
     }
 
-    Ok(redirect!(clients::show, task.client_id))
+    Ok(Redirect::back())
 }

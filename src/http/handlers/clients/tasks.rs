@@ -39,6 +39,8 @@ pub async fn store(client: Client, Valid(input): Valid<NewTask>) -> laravel::Res
         title: ticket.title,
         status: ticket.status,
         assignee: ticket.assignee,
+        assignee_avatar_url: ticket.assignee_avatar_url,
+        card_number: ticket.card_number,
         url: ticket.url,
     })
     .await?;

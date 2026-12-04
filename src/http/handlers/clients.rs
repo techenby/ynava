@@ -1,15 +1,17 @@
-pub mod pull_request_imports;
 pub mod pull_requests;
 pub mod repos;
+pub mod syncs;
 pub mod tasks;
 
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::view::View;
 use laravel_rust_tauri::Tauri;
 
-use crate::models::{Client, PullRequest, Repo, Task};
+use crate::actions::sync_client;
+use crate::models::{Client, PullRequest, Repo, Task, TaskSource};
 use crate::services::desktop;
+use crate::support::work_list::{Filters, WorkList};
 
 #[laravel::input(fills = Client)]
 #[validate(anyone, form = "client")]
@@ -35,31 +37,54 @@ pub async fn store(Valid(input): Valid<NewClient>) -> laravel::Result<Redirect> 
     Ok(redirect!(show, &client))
 }
 
-pub async fn show(mut client: Client) -> laravel::Result<View> {
+pub async fn show(mut client: Client, Query(filters): Query<Filters>) -> laravel::Result<View> {
+    if client.needs_sync() {
+        start_sync(&mut client).await?;
+    }
+
     client
         .load((
             Client::repos
                 .query(|repos| repos.order_by(Repo::full_name.asc()))
                 .with(Repo::pull_requests.query(|pull_requests| {
                     pull_requests
-                        .filter(PullRequest::task_id.is_null())
+                        .filter(PullRequest::is_open.eq(true))
                         .order_by(PullRequest::number.asc())
                 })),
-            Client::tasks
-                .query(|tasks| tasks.order_by(Task::id.desc()))
-                .with(Task::pull_requests.with(PullRequest::repo)),
+            Client::tasks.query(|tasks| tasks.order_by(Task::id.asc())),
         ))
         .await?;
 
-    let has_untracked_pull_requests = client
-        .repos
+    let filters = Filters {
+        assignee: filters.assignee.filter(|assignee| !assignee.is_empty()),
+        status: filters.status.filter(|status| !status.is_empty()),
+        repo: filters.repo,
+    };
+    let work = WorkList::new(&client, &filters);
+    let is_syncing = client.is_syncing();
+    let sources = sources(&client);
+    let example_key = client
+        .tasks
         .iter()
-        .any(|repo| !repo.pull_requests.is_empty());
+        .find(|task| task.source == TaskSource::Jira)
+        .map_or_else(|| "ABC-123".to_owned(), |task| task.ticket_key.clone());
 
     Ok(view(
         "ynava::clients.show",
-        data! { client, has_untracked_pull_requests },
+        data! { client, work, filters, is_syncing, sources, example_key },
     ))
+}
+
+/// The client's settings: its repos, adding a pull request by hand, and deleting it.
+pub async fn edit(mut client: Client) -> laravel::Result<View> {
+    client
+        .load((
+            Client::repos.query(|repos| repos.order_by(Repo::full_name.asc())),
+            Client::tasks.query(|tasks| tasks.order_by(Task::id.desc())),
+        ))
+        .await?;
+
+    Ok(view("ynava::clients.edit", data! { client }))
 }
 
 pub async fn destroy(client: Client, tauri: Inject<Tauri>) -> laravel::Result<Redirect> {
@@ -74,4 +99,45 @@ pub async fn destroy(client: Client, tauri: Inject<Tauri>) -> laravel::Result<Re
     client.delete().await?;
 
     Ok(redirect!(index))
+}
+
+/// Sync in the background, so the page shows at once and fills in when the sync is done.
+async fn start_sync(client: &mut Client) -> laravel::Result<()> {
+    update!(client {
+        sync_started_at: laravel::now()
+    })
+    .await?;
+
+    let syncing = client.clone();
+    laravel::task::background(async move { sync_client(syncing).await.map(|_| ()) })?;
+
+    Ok(())
+}
+
+/// "Jira, Trello and GitHub": where the client's tasks and pull requests come from.
+fn sources(client: &Client) -> String {
+    let mut sources = Vec::new();
+    if client
+        .tasks
+        .iter()
+        .any(|task| task.source == TaskSource::Jira)
+    {
+        sources.push("Jira");
+    }
+    if client
+        .tasks
+        .iter()
+        .any(|task| task.source == TaskSource::Trello)
+    {
+        sources.push("Trello");
+    }
+    if !client.repos.is_empty() {
+        sources.push("GitHub");
+    }
+
+    match sources.as_slice() {
+        [] => "Jira, Trello and GitHub".to_owned(),
+        [only] => (*only).to_owned(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }

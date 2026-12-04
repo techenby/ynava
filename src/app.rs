@@ -1,7 +1,9 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
 use laravel_rust_tauri::TauriServiceProvider;
 
+use crate::actions::sync_stale_clients;
 use crate::http::middleware::share_client_rail;
 use crate::routes;
 
@@ -19,6 +21,11 @@ pub fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 web.append(share_client_rail);
             });
+        })
+        .with_ticks(|ticks, _| {
+            ticks
+                .every(1.minute(), sync_stale_clients)
+                .name("sync-clients");
         })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes);

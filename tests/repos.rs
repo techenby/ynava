@@ -9,7 +9,7 @@ async fn a_repo_can_be_added_to_a_client(app: Application) -> laravel::Result<()
     app.post(route!(repos::store, &client)?)
         .form([("full_name", "acme/acme-events")])
         .await
-        .assert_redirect_to(route!(clients::show, &client)?);
+        .assert_redirect_to(route!(clients::edit, &client)?);
 
     app.assert_database_has(
         "repos",

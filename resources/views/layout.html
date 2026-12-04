@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ynava{% endblock %}</title>
+  {% block head %}{% endblock %}
   <style>
     :root {
       color-scheme: light dark;
@@ -43,17 +44,10 @@
     .muted { color: var(--muted); }
     .empty { color: var(--muted); text-align: center; padding: 16px; }
     .key { font-weight: 600; text-decoration: none; white-space: nowrap; }
-    .badge { font-size: 12px; border-radius: 999px; padding: 1px 8px; background: var(--soft); color: var(--muted); white-space: nowrap; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 2px 1px 8px; }
     .chip a { text-decoration: none; }
     .chip button { background: none; border: 0; color: var(--muted); padding: 0 4px; }
     .chip button:hover { color: var(--accent); }
-    .prs { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; }
-    .prs li { padding: 3px 0; }
-    .pr-number { font-weight: 600; text-decoration: none; white-space: nowrap; min-width: 140px; }
-    .remove { background: none; border: 0; color: var(--muted); padding: 0 4px; }
-    .remove:hover { color: var(--accent); }
     .repos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
     .rail { position: sticky; top: 0; height: 100vh; width: 72px; flex: none; overflow-y: auto; overscroll-behavior: none; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; }
     .rail-item { position: relative; flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; text-decoration: none; background: var(--soft); color: var(--text); font-weight: 600; font-size: 14px; }
@@ -66,6 +60,71 @@
     .rail-item.add { background: none; border: 1px dashed var(--line); color: var(--muted); }
     .rail-sep { flex: none; width: 28px; height: 1px; background: var(--line); }
     .rail-foot { margin-top: auto; }
+    .header.top { align-items: flex-start; }
+    .meta { font-size: 13px; color: var(--muted); margin-top: 4px; }
+    .meta .attn { color: var(--accent); }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .md { display: inline-flex; align-items: center; gap: 6px; height: 36px; text-decoration: none; }
+    .md svg { width: 16px; height: 16px; }
+    .quiet.md { padding: 0 12px; font-size: 14px; border-radius: 8px; }
+    form.add-task { display: none; margin: 16px 0 0; }
+    form.add-task:target, form.add-task.open { display: flex; }
+    #toolbar { display: flex; align-items: center; gap: 8px; margin: 24px 0 12px; }
+    #toolbar form { display: flex; gap: 8px; align-items: center; }
+    .filter { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 29px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; color: var(--muted); }
+    .filter select { appearance: none; border: 0; padding: 0; margin: 0; background: none; font: inherit; color: var(--text); field-sizing: content; cursor: pointer; }
+    .filter select:focus { outline: none; }
+    .filter:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .filter svg { width: 14px; height: 14px; pointer-events: none; }
+    .sync { margin-left: auto; }
+    .sync button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font-size: 13px; color: var(--muted); }
+    .sync button:hover { color: var(--text); }
+    .sync svg { width: 14px; height: 14px; }
+    #work > li { padding: 0; }
+    .group { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--soft); font-size: 13px; font-weight: 600; }
+    #work > li:first-child .group { border-radius: 9px 9px 0 0; }
+    .group .count { font-weight: 400; color: var(--muted); }
+    .group .st { margin-right: 2px; box-shadow: inset 0 0 0 1.5px var(--soft); }
+    .group > svg { width: 16px; height: 16px; color: var(--accent); margin-left: -1px; }
+    .group-add { margin-left: auto; display: inline-flex; color: var(--muted); }
+    .group-add:hover { color: var(--text); }
+    .group-add svg { width: 16px; height: 16px; }
+    .task { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); }
+    .task .key { font-size: 13px; color: var(--muted); font-weight: 400; min-width: 72px; }
+    .task .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 1.5px solid var(--muted); box-shadow: inset 0 0 0 1.5px var(--panel); }
+    .st.in_progress { background: conic-gradient(var(--muted) 0 50%, transparent 0); }
+    .st.in_review { border-color: var(--text); background: conic-gradient(var(--text) 0 75%, transparent 0); }
+    .avatar { width: 20px; height: 20px; border-radius: 50%; flex: none; display: block; object-fit: cover; }
+    .avatar.sm { width: 18px; height: 18px; }
+    .avatar.initials { display: grid; place-items: center; background: var(--soft); color: var(--muted); font-size: 9px; font-weight: 600; }
+    .avatar.none { border: 1px dashed var(--line); }
+    .row-actions { display: none; gap: 6px; align-items: center; }
+    .task:hover, .attn-row:hover { background: var(--bg); }
+    .task:hover .row-actions, .attn-row:hover .row-actions, .row-actions:has(details[open]) { display: flex; }
+    .row-actions select.quiet, .empty-pr select.quiet { appearance: none; font: inherit; font-size: 12px; cursor: pointer; field-sizing: content; max-width: 90px; }
+    .menu { position: relative; }
+    .more { list-style: none; display: inline-flex; padding: 2px; border-radius: 6px; color: var(--muted); cursor: pointer; }
+    .more::-webkit-details-marker { display: none; }
+    .more:hover { color: var(--text); }
+    .more svg { width: 16px; height: 16px; }
+    .menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; display: flex; flex-direction: column; min-width: 120px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .menu-panel button { width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 5px 8px; font-size: 13px; color: var(--text); }
+    .menu-panel button:hover { background: var(--soft); }
+    .menu-panel .danger:hover { color: var(--accent); }
+    .prs { list-style: none; margin: 0; padding: 0 0 6px; font-size: 13px; }
+    .pr { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 36px; }
+    .pr > svg, .attn-row > svg { width: 14px; height: 14px; color: var(--muted); flex: none; }
+    .pr-number { font-weight: 600; text-decoration: none; white-space: nowrap; min-width: 150px; }
+    .pr-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .signal { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .signal.bad { color: var(--accent); }
+    .empty-pr { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 36px; font-size: 13px; color: var(--muted); }
+    .attn-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+    #repos-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); display: flex; gap: 16px; align-items: baseline; }
+    #repos-note span { flex: 1; }
+    #repos-note b { font-weight: 600; color: var(--text); }
+    #repos-note a { white-space: nowrap; }
   </style>
 </head>
 <body>

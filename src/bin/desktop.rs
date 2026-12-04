@@ -28,6 +28,18 @@ fn main() {
         .hide_on_close(true)
         .default_menu()
         .tray(tray)
+        // The desktop's embedded server doesn't run ticks, so it checks for clients due a sync itself...
+        .on_ready(|app, _tauri| async move {
+            loop {
+                app.scope(async || {
+                    if let Err(error) = app::actions::sync_stale_clients().await {
+                        tracing::warn!(%error, "Couldn't sync clients");
+                    }
+                    laravel::task::sleep(std::time::Duration::from_secs(60)).await;
+                })
+                .await;
+            }
+        })
         .configure_tauri(|builder| builder.plugin(app::services::desktop::open_links_in_browser()))
         .run(tauri::generate_context!())
         .expect("failed to launch ynava");

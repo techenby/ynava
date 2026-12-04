@@ -21,7 +21,7 @@ pub struct NewRepo {
 pub async fn store(client: Client, Valid(input): Valid<NewRepo>) -> laravel::Result<Redirect> {
     create!(client.repos() { ..input }).await?;
 
-    Ok(redirect!(clients::show, &client))
+    Ok(redirect!(clients::edit, &client))
 }
 
 pub async fn destroy(repo: Repo, tauri: Inject<Tauri>) -> laravel::Result<Redirect> {
@@ -32,5 +32,5 @@ pub async fn destroy(repo: Repo, tauri: Inject<Tauri>) -> laravel::Result<Redire
         repo.delete().await?;
     }
 
-    Ok(redirect!(clients::show, client_id))
+    Ok(redirect!(clients::edit, client_id))
 }

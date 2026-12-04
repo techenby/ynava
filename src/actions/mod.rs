@@ -1,3 +1,3 @@
-mod import_pull_requests;
+mod sync_client;
 
-pub use import_pull_requests::{ImportSummary, import_pull_requests};
+pub use sync_client::{SyncSummary, sync_client, sync_stale_clients};

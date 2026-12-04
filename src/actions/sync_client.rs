@@ -2,13 +2,13 @@ use std::collections::HashMap;
 
 use laravel::model::{create, update};
 
-use crate::models::{Client, PullRequest, Repo, Task};
+use crate::models::{Client, PullRequest, Repo, Task, TaskStage};
 use crate::services::github::{self, OpenPullRequest};
 use crate::services::tickets::{self, TicketRef};
 
-/// What an import did, for the message shown afterwards.
+/// What a sync did, for the message shown after one you asked for.
 #[derive(Debug, Default)]
-pub struct ImportSummary {
+pub struct SyncSummary {
     pub found: usize,
     pub added: usize,
     pub linked: usize,
@@ -16,12 +16,48 @@ pub struct ImportSummary {
     pub problems: Vec<String>,
 }
 
-/// Bring in every open pull request from the client's repos, linking each to the first ticket it
-/// mentions and creating that ticket's task when the client doesn't have it yet.
+/// Pull every open pull request from the client's repos and refresh its unfinished tasks from Jira
+/// and Trello.
 ///
-/// A ticket someone chose by hand is never replaced.
-pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSummary> {
-    let mut summary = ImportSummary::default();
+/// Each pull request is linked to the first ticket it mentions, creating that ticket's task when the
+/// client doesn't have it yet; a ticket someone chose by hand is never replaced.
+pub async fn sync_client(mut client: Client) -> laravel::Result<SyncSummary> {
+    update!(client {
+        sync_started_at: laravel::now()
+    })
+    .await?;
+
+    let mut summary = SyncSummary::default();
+    let result = async {
+        pull_open_pull_requests(&client, &mut summary).await?;
+        refresh_tasks(&client, &mut summary).await
+    }
+    .await;
+
+    update!(client {
+        synced_at: laravel::now(),
+        sync_started_at: None::<laravel::time::Timestamp>,
+    })
+    .await?;
+
+    result.map(|()| summary)
+}
+
+/// Sync every client that's due, one after another.
+pub async fn sync_stale_clients() -> laravel::Result<()> {
+    for client in Client::all().await? {
+        if client.needs_sync() {
+            sync_client(client).await?;
+        }
+    }
+
+    Ok(())
+}
+
+async fn pull_open_pull_requests(
+    client: &Client,
+    summary: &mut SyncSummary,
+) -> laravel::Result<()> {
     let mut tasks_by_key: HashMap<String, Option<i64>> = HashMap::new();
 
     let repos = Repo::query()
@@ -39,6 +75,15 @@ pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSumm
             }
         };
 
+        let open_numbers: Vec<i64> = open.iter().map(|pull| pull.number).collect();
+        PullRequest::query()
+            .filter(PullRequest::repo_id.eq(repo.id))
+            .filter(PullRequest::is_open.eq(true))
+            .filter(!PullRequest::number.is_in(open_numbers))
+            .update()
+            .is_open(false)
+            .await?;
+
         for pull in open {
             summary.found += 1;
 
@@ -53,8 +98,12 @@ pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSumm
                 .and_then(|pull_request| pull_request.task_id)
             {
                 Some(task_id) => Some(task_id),
-                None => task_for(client, &pull, &mut tasks_by_key, &mut summary).await?,
+                None => task_for(client, &pull, &mut tasks_by_key, summary).await?,
             };
+
+            let (checks, approvals) = (pull.checks(), pull.approvals());
+            let (changes_requested, review_requested) =
+                (pull.changes_requested(), pull.review_requested());
 
             match existing {
                 Some(mut pull_request) => {
@@ -65,6 +114,12 @@ pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSumm
                         title: pull.title,
                         author: pull.author,
                         task_id: task_id,
+                        is_open: true,
+                        is_draft: pull.is_draft,
+                        checks: checks,
+                        approvals: approvals,
+                        changes_requested: changes_requested,
+                        review_requested: review_requested,
                     })
                     .await?;
                 }
@@ -75,6 +130,12 @@ pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSumm
                         title: pull.title,
                         author: pull.author,
                         task_id: task_id,
+                        is_open: true,
+                        is_draft: pull.is_draft,
+                        checks: checks,
+                        approvals: approvals,
+                        changes_requested: changes_requested,
+                        review_requested: review_requested,
                     })
                     .await?;
                     summary.added += 1;
@@ -86,7 +147,37 @@ pub async fn import_pull_requests(client: &Client) -> laravel::Result<ImportSumm
         }
     }
 
-    Ok(summary)
+    Ok(())
+}
+
+/// Done tasks aren't refreshed: they're hidden, and there are more of them every week...
+async fn refresh_tasks(client: &Client, summary: &mut SyncSummary) -> laravel::Result<()> {
+    let tasks = Task::query()
+        .filter(Task::client_id.eq(client.id))
+        .get()
+        .await?;
+
+    for mut task in tasks
+        .into_iter()
+        .filter(|task| task.stage() != TaskStage::Done)
+    {
+        match tickets::find(&TicketRef::of(&task)).await? {
+            Ok(ticket) => {
+                update!(task {
+                    title: ticket.title,
+                    status: ticket.status,
+                    assignee: ticket.assignee,
+                    assignee_avatar_url: ticket.assignee_avatar_url,
+                    card_number: ticket.card_number,
+                    url: ticket.url,
+                })
+                .await?;
+            }
+            Err(problem) => summary.problems.push(problem),
+        }
+    }
+
+    Ok(())
 }
 
 /// The client's task for the first ticket the pull request mentions in its title, branch or
@@ -95,7 +186,7 @@ async fn task_for(
     client: &Client,
     pull: &OpenPullRequest,
     tasks_by_key: &mut HashMap<String, Option<i64>>,
-    summary: &mut ImportSummary,
+    summary: &mut SyncSummary,
 ) -> laravel::Result<Option<i64>> {
     let mentioned = TicketRef::find_in(&pull.title)
         .into_iter()
@@ -124,7 +215,7 @@ async fn task_for(
 async fn find_or_create_task(
     client: &Client,
     ticket: &TicketRef,
-    summary: &mut ImportSummary,
+    summary: &mut SyncSummary,
 ) -> laravel::Result<Option<i64>> {
     if let Some(task) = Task::query()
         .filter(Task::ticket_key.eq(ticket.key()))
@@ -138,12 +229,23 @@ async fn find_or_create_task(
         return Ok(None);
     };
 
+    // Jira answers for a moved issue under its new key, which may already be a task...
+    if let Some(task) = Task::query()
+        .filter(Task::ticket_key.eq(&ticket.key))
+        .first()
+        .await?
+    {
+        return Ok((task.client_id == client.id).then_some(task.id));
+    }
+
     let task = create!(client.tasks() {
         source: ticket.source,
         ticket_key: ticket.key,
         title: ticket.title,
         status: ticket.status,
         assignee: ticket.assignee,
+        assignee_avatar_url: ticket.assignee_avatar_url,
+        card_number: ticket.card_number,
         url: ticket.url,
     })
     .await?;

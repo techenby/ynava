@@ -1,3 +1,4 @@
 pub mod clients;
 pub mod settings;
+pub mod task_pull_requests;
 pub mod task_syncs;
