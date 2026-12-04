@@ -528,7 +528,7 @@ button {
     color: var(--muted);
     white-space: nowrap;
 }
-.signal.bad {
+.signal .bad {
     color: var(--accent);
 }
 .empty-pr {

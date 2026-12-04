@@ -1,6 +1,6 @@
 use app::http::handlers::clients;
 use app::http::handlers::task_pull_requests;
-use app::models::{Client, PullRequest, Repo, Task};
+use app::models::{Checks, Client, PullRequest, Repo, Task};
 use laravel::model::create;
 use laravel::process;
 use laravel::testing::prelude::*;
@@ -34,7 +34,7 @@ async fn pull_requests_show_under_their_task_or_as_needing_attention(
         .first("work.attention", |pull_request| {
             pull_request
                 .equals("number", 17)
-                .equals("signal.text", "No task linked")
+                .equals("signal.parts.0.text", "No task linked")
                 .etc()
         })
         .equals("work.groups.2.label", "To do")
@@ -172,6 +172,28 @@ async fn a_pull_request_cannot_be_linked_to_another_clients_task(
         PullRequest::find_or_fail(pull_request.id).await?.task_id,
         None
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_part_of_a_signal_thats_a_problem_is_marked_bad(
+    _app: Application,
+) -> laravel::Result<()> {
+    let pull_request = create!(PullRequest {
+        repo: Repo::factory(),
+        task: Task::factory(),
+        number: 344,
+        changes_requested: true,
+        checks: Checks::Passing,
+    })
+    .await?;
+
+    let signal = pull_request.signal();
+
+    assert_eq!(signal.text(), "Changes requested · Checks passing");
+    assert!(signal.parts[0].is_bad);
+    assert!(!signal.parts[1].is_bad);
 
     Ok(())
 }

@@ -76,15 +76,18 @@ async fn pull_requests_show_their_review_state_under_their_task(
             pull_request
                 .equals("repo_name", "patient-portal")
                 .equals("number", 1490)
-                .equals("signal.text", "No task linked · checks failing")
-                .equals("signal.is_bad", true)
+                .equals("signal.parts.0.text", "No task linked")
+                .equals("signal.parts.0.is_bad", false)
+                .equals("signal.parts.1.text", "Checks failing")
+                .equals("signal.parts.1.is_bad", true)
                 .etc()
         })
         .first("work.groups.0.tasks.0.pull_requests", |pull_request| {
             pull_request
                 .equals("number", 1482)
                 .equals("title", "Reschedule link in reminder emails")
-                .equals("signal.text", "2 approvals · checks passing")
+                .equals("signal.parts.0.text", "2 approvals")
+                .equals("signal.parts.1.text", "Checks passing")
                 .equals("url", "https://github.com/acme/patient-portal/pull/1482")
                 .etc()
         });
@@ -337,7 +340,7 @@ async fn merged_pull_requests_stay_under_a_task_that_isnt_done(
                 .equals("number", 339)
                 .equals("title", "Add the overview report")
                 .equals("state", "merged")
-                .equals("signal.text", "Merged")
+                .equals("signal.parts.0.text", "Merged")
                 .etc()
         });
 

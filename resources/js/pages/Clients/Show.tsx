@@ -1143,16 +1143,24 @@ function PullRequestNumber({ pullRequest }: { pullRequest: PullRequestRow }) {
     );
 }
 
+/** "Changes requested · Checks passing", with only the parts that are a problem in red. */
 function SignalText({ pullRequest }: { pullRequest: PullRequestRow }) {
+    const parts = pullRequest.signal.parts.map((part, index) => (
+        <Fragment key={index}>
+            {index > 0 && ' · '}
+            {part.is_bad ? <span className="bad">{part.text}</span> : part.text}
+        </Fragment>
+    ));
+
     if (pullRequest.checks_running) {
         return (
             <span className="signal running">
                 <span className="spin"></span>
-                {pullRequest.signal.text}
+                {parts}
             </span>
         );
     }
-    return <span className={`signal${pullRequest.signal.is_bad ? ' bad' : ''}`}>{pullRequest.signal.text}</span>;
+    return <span className="signal">{parts}</span>;
 }
 
 function FilterSelect({

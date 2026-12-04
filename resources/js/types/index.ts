@@ -43,8 +43,7 @@ export interface Repo {
 export type TaskStage = 'in_review' | 'in_progress' | 'to_do' | 'done';
 
 export interface Signal {
-    text: string;
-    is_bad: boolean;
+    parts: { text: string; is_bad: boolean }[];
 }
 
 export interface PullRequestRow {

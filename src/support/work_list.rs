@@ -257,10 +257,7 @@ impl TaskRow {
         Self {
             source: task.source,
             change_note: task.change_note.clone().filter(|_| is_changed),
-            changed_ago: task
-                .changed_at
-                .filter(|_| is_changed)
-                .map(changed_ago),
+            changed_ago: task.changed_at.filter(|_| is_changed).map(changed_ago),
             as_of: match task.source {
                 TaskSource::Jira => context.jira_as_of.clone(),
                 TaskSource::Trello => context.trello_as_of.clone(),
@@ -289,12 +286,10 @@ impl PullRequestRow {
         let is_changed = pull_request.is_open && is_since(pull_request.changed_at, context.since);
         let mut signal = pull_request.signal();
         if let (true, Some(note)) = (is_changed, &pull_request.change_note) {
-            let base = if signal.text.is_empty() {
-                "Ready for review".to_owned()
-            } else {
-                signal.text
-            };
-            signal.text = format!("{base} · {note}");
+            if signal.parts.is_empty() {
+                signal.push("ready for review", false);
+            }
+            signal.push(note, false);
         }
 
         Self {

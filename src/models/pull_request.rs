@@ -14,11 +14,39 @@ pub enum Checks {
     Pending,
 }
 
-/// The short status shown beside a pull request, like "2 approvals · checks passing".
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// The short status shown beside a pull request, like "2 approvals · Checks passing": each part
+/// on its own, so only the part that's wrong ("Changes requested") is shown as a problem.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Signal {
+    pub parts: Vec<SignalPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SignalPart {
     pub text: String,
     pub is_bad: bool,
+}
+
+impl Signal {
+    /// Adds a part, starting it with a capital so it reads the same wherever it falls in the line.
+    pub fn push(&mut self, text: &str, is_bad: bool) {
+        let mut chars = text.chars();
+        let text = chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect())
+            .unwrap_or_default();
+        self.parts.push(SignalPart { text, is_bad });
+    }
+
+    /// The parts as one line, like "2 approvals · Checks passing".
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
 }
 
 #[model]
@@ -61,57 +89,47 @@ impl PullRequest {
     /// What to say beside it: for one with no task, that it has none; otherwise its review and checks.
     #[must_use]
     pub fn signal(&self) -> Signal {
+        let mut signal = Signal::default();
+
         if !self.is_open {
             let text = if self.is_merged == Some(true) {
                 "Merged"
             } else {
                 "Closed"
             };
-            return Signal {
-                text: text.to_owned(),
-                is_bad: false,
-            };
+            signal.push(text, false);
+            return signal;
         }
 
-        let mut parts: Vec<String> = Vec::new();
-
         if self.task_id.is_none() {
-            parts.push("no task linked".to_owned());
+            signal.push("no task linked", false);
         } else if self.is_draft {
-            parts.push("draft".to_owned());
+            signal.push("draft", false);
         } else if self.changes_requested {
-            parts.push("changes requested".to_owned());
+            signal.push("changes requested", true);
         } else if self.approvals > 0 {
-            parts.push(format!(
+            let approvals = format!(
                 "{} approval{}",
                 self.approvals,
                 if self.approvals == 1 { "" } else { "s" }
-            ));
+            );
+            signal.push(&approvals, false);
         } else if self.review_requested {
-            parts.push("review requested".to_owned());
+            signal.push("review requested", false);
         }
 
         match self.checks {
-            Some(Checks::Failing) => parts.push("checks failing".to_owned()),
+            Some(Checks::Failing) => signal.push("checks failing", true),
             Some(Checks::Passing) if self.task_id.is_some() && !self.is_draft => {
-                parts.push("checks passing".to_owned())
+                signal.push("checks passing", false)
             }
             Some(Checks::Pending) if self.task_id.is_some() && !self.is_draft => {
-                parts.push("checks running".to_owned())
+                signal.push("checks running", false)
             }
             _ => {}
         }
 
-        let mut text = parts.join(" · ");
-        if let Some(first) = text.get(..1) {
-            text.replace_range(..1, &first.to_uppercase());
-        }
-
-        Signal {
-            text,
-            is_bad: self.checks == Some(Checks::Failing)
-                || (self.task_id.is_some() && self.changes_requested),
-        }
+        signal
     }
 }
 
