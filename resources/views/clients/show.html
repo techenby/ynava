@@ -3,7 +3,6 @@
 {% block title %}{{ client.name }} · ynava{% endblock %}
 
 {% block content %}
-<div class="crumbs"><a href="{{ route("clients::index") }}">← Clients</a></div>
 <div class="header">
   <h1 class="grow">{{ client.name }}</h1>
   {% if client.repos %}
