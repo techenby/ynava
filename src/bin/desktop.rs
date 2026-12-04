@@ -3,11 +3,18 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use laravel_rust_tauri::{Desktop, TraySpec};
+use laravel_rust_tauri::{Desktop, MenuItemSpec, TraySpec};
 
 fn main() {
     let tray = TraySpec::new().tooltip("ynava").menu(|menu| {
         menu.show_main_window("show", "Show ynava")
+            .entry(MenuItemSpec::new("settings", "Settings…").open_window(
+                "settings",
+                "ynava Settings",
+                "/settings",
+                560.0,
+                440.0,
+            ))
             .separator()
             .quit("quit", "Quit ynava")
     });

@@ -3,10 +3,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::clients;
 use crate::models::Task;
-use crate::services::jira;
+use crate::services::tickets::{self, TicketRef};
 
 pub async fn store(mut task: Task, session: Session) -> laravel::Result<Redirect> {
-    match jira::find(&task.ticket_key).await {
+    match tickets::find(&TicketRef::of(&task)).await? {
         Ok(ticket) => {
             update!(task {
                 title: ticket.title,
@@ -15,7 +15,7 @@ pub async fn store(mut task: Task, session: Session) -> laravel::Result<Redirect
                 url: ticket.url,
             })
             .await?;
-            session.flash("status", format!("Updated {} from Jira.", task.ticket_key));
+            session.flash("status", format!("Updated “{}”.", task.title));
         }
         Err(message) => session.flash("error", message),
     }

@@ -38,21 +38,22 @@
 <h2>Tasks</h2>
 <form class="add" method="post" action="{{ route("tasks::store", client) }}">
   {{ csrf_field() }}
-  <input class="grow" name="ticket_key" value="{{ old("ticket_key", "") }}" placeholder="Ticket number, e.g. ABC-123" autocomplete="off" required>
-  <button class="primary" type="submit">Add from Jira</button>
-  {% if error("ticket_key", form="task") %}<p class="field-error">{{ error("ticket_key", form="task") }}</p>{% endif %}
+  <input class="grow" name="ticket" value="{{ old("ticket", "") }}" placeholder="Jira ticket (ABC-123) or Trello card link" autocomplete="off" required>
+  <button class="primary" type="submit">Add task</button>
+  {% if error("ticket", form="task") %}<p class="field-error">{{ error("ticket", form="task") }}</p>{% endif %}
 </form>
 <ul class="list">
   {% for task in client.tasks %}
   <li>
     <div class="row">
-      {% if task.url %}<a class="key" href="{{ task.url }}">{{ task.ticket_key }}</a>{% else %}<span class="key">{{ task.ticket_key }}</span>{% endif %}
+      {% set label = "Trello" if task.source == "trello" else task.ticket_key %}
+      {% if task.url %}<a class="key" href="{{ task.url }}">{{ label }}</a>{% else %}<span class="key">{{ label }}</span>{% endif %}
       <span class="grow">{{ task.title }}</span>
       {% if task.assignee %}<span class="muted">{{ task.assignee }}</span>{% endif %}
       {% if task.status %}<span class="badge">{{ task.status }}</span>{% endif %}
       <form method="post" action="{{ route("task_syncs::store", task) }}">
         {{ csrf_field() }}
-        <button class="quiet" type="submit" title="Pull the latest from Jira">Refresh</button>
+        <button class="quiet" type="submit" title="Pull the latest from {{ "Trello" if task.source == "trello" else "Jira" }}">Refresh</button>
       </form>
       <form method="post" action="{{ route("tasks::destroy", task) }}">
         {{ csrf_field() }}
@@ -69,7 +70,7 @@
     {% endif %}
   </li>
   {% else %}
-  <li class="empty">No tasks yet. Add one by its Jira ticket number.</li>
+  <li class="empty">No tasks yet. Add one by its Jira ticket number or Trello card link.</li>
   {% endfor %}
 </ul>
 
@@ -98,7 +99,7 @@
   <input class="number" name="number" value="{{ old("number", "") }}" placeholder="PR #" inputmode="numeric" autocomplete="off" required>
   <select name="task_id">
     <option value="">No ticket</option>
-    {% for task in client.tasks %}<option value="{{ task.id }}" {% if old("task_id", "") == task.id|string %}selected{% endif %}>{{ task.ticket_key }}</option>{% endfor %}
+    {% for task in client.tasks %}<option value="{{ task.id }}" {% if old("task_id", "") == task.id|string %}selected{% endif %}>{{ task.title if task.source == "trello" else task.ticket_key }}</option>{% endfor %}
   </select>
   <button class="primary" type="submit">Add PR</button>
   {% for field in ["repo_id", "number", "task_id"] %}

@@ -4,15 +4,8 @@ use laravel::prelude::*;
 use laravel::process::{Process, ProcessTimedOut};
 use serde::Deserialize;
 
-/// The parts of a Jira ticket that ynava keeps.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ticket {
-    pub key: String,
-    pub title: String,
-    pub status: Option<String>,
-    pub assignee: Option<String>,
-    pub url: Option<String>,
-}
+use crate::models::TaskSource;
+use crate::services::tickets::Ticket;
 
 /// Look up a ticket through the `jira` CLI (ankitpokhrel/jira-cli), reusing its login on this Mac.
 ///
@@ -57,6 +50,7 @@ pub fn parse_issue(json: &str) -> Result<Ticket, String> {
         .map(|(base, _)| format!("{base}/browse/{}", issue.key));
 
     Ok(Ticket {
+        source: TaskSource::Jira,
         title: present(issue.fields.summary).unwrap_or_else(|| issue.key.clone()),
         status: present(issue.fields.status.and_then(|status| status.name)),
         assignee: present(

@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use laravel::routing::resource;
 
-use crate::http::handlers::{clients, task_syncs};
+use crate::http::handlers::{clients, settings, task_syncs};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/clients");
@@ -12,4 +12,6 @@ pub fn routes(route: &mut Router) {
     resource!(clients::pull_requests::{store, destroy}).shallow();
 
     route.post("/tasks/{task}/sync", task_syncs::store);
+
+    resource!(settings::{show, update}).single();
 }

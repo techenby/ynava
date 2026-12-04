@@ -1,7 +1,10 @@
 {% extends "ynava::layout" %}
 
 {% block content %}
-<div class="header"><h1>Clients</h1></div>
+<div class="header">
+  <h1>Clients</h1>
+  <a class="quiet" href="{{ route("settings::show") }}">Settings</a>
+</div>
 
 <h2>Add a client</h2>
 <form class="add" method="post" action="{{ route("clients::store") }}">

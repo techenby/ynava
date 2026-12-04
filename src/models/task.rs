@@ -1,12 +1,24 @@
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Client, PullRequest};
+
+/// Where a task's ticket lives...
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskSource {
+    Jira,
+    Trello,
+}
 
 #[model]
 pub struct Task {
     pub id: i64,
     pub client_id: i64,
+    #[default]
+    pub source: TaskSource,
     pub ticket_key: String,
     pub title: String,
     pub status: Option<String>,

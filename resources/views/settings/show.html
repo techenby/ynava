@@ -1,0 +1,29 @@
+{% extends "ynava::layout" %}
+
+{% block title %}Settings · ynava{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="{{ route("clients::index") }}">← Clients</a></div>
+<div class="header"><h1>Settings</h1></div>
+
+<h2>Trello</h2>
+<p class="muted">
+  {% if is_trello_connected %}
+    Connected. Paste a new key and token to replace them.
+  {% else %}
+    To add tasks from Trello cards, create a Power-Up at
+    <a href="https://trello.com/power-ups/admin">trello.com/power-ups/admin</a>,
+    copy its API key, then use the “Token” link next to it to get a token.
+  {% endif %}
+</p>
+<form class="add" method="post" action="{{ route("settings::update") }}">
+  {{ csrf_field() }}
+  <input type="hidden" name="_method" value="PUT">
+  <input class="grow" type="password" name="api_key" placeholder="API key" autocomplete="off" required>
+  <input class="grow" type="password" name="token" placeholder="Token" autocomplete="off" required>
+  <button class="primary" type="submit">Save</button>
+  {% for field in ["api_key", "token"] %}
+    {% if error(field, form="trello") %}<p class="field-error">{{ error(field, form="trello") }}</p>{% endif %}
+  {% endfor %}
+</form>
+{% endblock %}
