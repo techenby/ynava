@@ -11,7 +11,6 @@ import {
     CloudMicroIcon,
     Cog6ToothMicroIcon,
     EllipsisHorizontalIcon,
-    ExclamationCircleIcon,
     GitPullRequestDraftIcon,
     GitPullRequestIcon,
     LinkMicroIcon,
@@ -43,7 +42,7 @@ interface Props {
 }
 
 const STATUSES: [string, string][] = [
-    ['attention', 'Needs attention'],
+    ['attention', 'No task yet'],
     ['in_review', 'In review'],
     ['in_progress', 'In progress'],
     ['to_do', 'To do'],
@@ -178,8 +177,8 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
                             {work.attention.length > 0 && (
                                 <li>
                                     <div className="group">
-                                        <ExclamationCircleIcon />
-                                        Needs attention <span className="count">{work.attention.length}</span>
+                                        <LucideLinkIcon />
+                                        No task yet <span className="count">{work.attention.length}</span>
                                     </div>
                                     {work.attention.map((pullRequest) => (
                                         <div

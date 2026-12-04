@@ -268,9 +268,6 @@ button {
     color: var(--muted);
     margin-top: 4px;
 }
-.meta .attn {
-    color: var(--accent);
-}
 .actions {
     display: flex;
     gap: 8px;
@@ -385,7 +382,7 @@ button {
 .group > svg {
     width: 16px;
     height: 16px;
-    color: var(--accent);
+    color: var(--muted);
     margin-left: -1px;
 }
 .group-add {

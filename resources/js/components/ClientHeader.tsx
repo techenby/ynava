@@ -5,7 +5,7 @@ import { routes } from '@/lib/routes';
 
 interface Props {
     client: { id: number; name: string };
-    /** "4 tasks · 7 open PRs · 3 need attention", or "Added today" for a new client. */
+    /** "4 tasks · 7 open PRs · 3 without a task", or "Added today" for a new client. */
     meta: ReactNode;
     tab: 'tasks' | 'settings';
     actions?: ReactNode;
@@ -34,7 +34,7 @@ export default function ClientHeader({ client, meta, tab, actions }: Props) {
     );
 }
 
-/** "4 tasks · 7 open PRs · 3 need attention". */
+/** "4 tasks · 7 open PRs · 3 without a task". */
 export function WorkCounts({
     tasks,
     openPullRequests,
@@ -50,8 +50,8 @@ export function WorkCounts({
             {attention > 0 && (
                 <>
                     {' · '}
-                    <span className="attn">
-                        {attention} need{attention === 1 ? 's' : ''} attention
+                    <span>
+                        {attention} without a task
                     </span>
                 </>
             )}

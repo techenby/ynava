@@ -339,7 +339,7 @@ fn repo_summaries(client: &Client) -> Vec<RepoSummary> {
 /// The filters in words, like ["Priya Shah", "In review"], for when they match nothing.
 fn filter_labels(client: &Client, filters: &Filters) -> Vec<String> {
     let status = filters.status.as_deref().map(|status| match status {
-        "attention" => "Needs attention".to_owned(),
+        "attention" => "No task yet".to_owned(),
         status => TaskStage::SHOWN
             .into_iter()
             .find(|stage| stage.key() == status)

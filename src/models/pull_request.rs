@@ -34,7 +34,7 @@ pub struct PullRequest {
     /// When a sync last saw it change, and how, like "was Draft".
     pub changed_at: Option<Timestamp>,
     pub change_note: Option<String>,
-    /// Closed and merged pull requests stay under their task, but leave "Needs attention"...
+    /// Closed and merged pull requests stay under their task, but leave "No task yet"...
     #[default]
     pub is_open: bool,
     /// Whether a closed pull request was merged; `None` while it's open, or until a sync checks.
