@@ -1,0 +1,22 @@
+[package]
+name = "tasks-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# laravel-rust-tauri 0.1.1 requires laravel-rust ^0.1.4, so Laravel Rust 0.2 can't be used yet.
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite", "minijinja"] }
+laravel-rust-tauri = { version = "0.1.1", features = ["database-sqlite"] }
+serde = { version = "1", features = ["derive"] }
+tauri = "2"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[profile.dev.package."*"]
+debug = false
