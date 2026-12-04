@@ -10,3 +10,7 @@ processes:
       - resources/views/**/*.html
       - database/migrations/*.rs
       - Cargo.toml
+  Vite:
+    command: npm run dev
+    auto_start: false
+    auto_restart: false
