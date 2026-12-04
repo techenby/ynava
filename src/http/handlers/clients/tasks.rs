@@ -40,6 +40,7 @@ pub async fn store(client: Client, Valid(input): Valid<NewTask>) -> laravel::Res
         ticket_key: ticket.key,
         title: ticket.title,
         status: ticket.status,
+        status_category: ticket.status_category,
         assignee: ticket.assignee,
         assignee_avatar_url: ticket.assignee_avatar_url,
         card_number: ticket.card_number,

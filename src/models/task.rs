@@ -30,20 +30,28 @@ impl TaskStage {
     /// "In review" for Jira's "In Review", "Code Review", "QA" or "BA Review", and so on; any status
     /// it doesn't know is "To do"...
     #[must_use]
-    pub fn from_status(status: Option<&str>) -> Self {
+    /// The stage for a status name, like "BA Review", and Jira's category for it: "new",
+    /// "indeterminate" or "done". The name decides where it's clear; the category catches the rest.
+    pub fn from_status(status: Option<&str>, category: Option<&str>) -> Self {
         let status = status.unwrap_or_default().trim().to_lowercase();
 
         match status.as_str() {
             "done" | "closed" | "resolved" | "released" | "complete" | "completed" | "shipped" => {
                 Self::Done
             }
+            // "Ready for Deployment" or "Awaiting release": the work is done, only the release is left.
+            _ if status.contains("deploy") || status.contains("release") => Self::Done,
             _ if status.contains("review") || status == "qa" || status.contains("testing") => {
                 Self::InReview
             }
             "in progress" | "doing" | "in development" | "development" | "started" | "working" => {
                 Self::InProgress
             }
-            _ => Self::ToDo,
+            _ => match category {
+                Some("done") => Self::Done,
+                Some("indeterminate") => Self::InProgress,
+                _ => Self::ToDo,
+            },
         }
     }
 
@@ -67,6 +75,8 @@ pub struct Task {
     pub ticket_key: String,
     pub title: String,
     pub status: Option<String>,
+    /// Jira's category for the status, like "indeterminate" for "In Progress".
+    pub status_category: Option<String>,
     pub assignee: Option<String>,
     pub assignee_avatar_url: Option<String>,
     /// A Trello card's number on its board, like 48 for "Trello #48".
@@ -89,7 +99,7 @@ pub struct Task {
 impl Task {
     #[must_use]
     pub fn stage(&self) -> TaskStage {
-        TaskStage::from_status(self.status.as_deref())
+        TaskStage::from_status(self.status.as_deref(), self.status_category.as_deref())
     }
 
     /// "AH-214" for a Jira ticket, "Trello #48" for a Trello card.

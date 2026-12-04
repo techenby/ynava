@@ -9,6 +9,8 @@ pub struct Ticket {
     pub key: String,
     pub title: String,
     pub status: Option<String>,
+    /// Jira's category for the status: "new", "indeterminate" or "done". None for Trello.
+    pub status_category: Option<String>,
     pub assignee: Option<String>,
     pub assignee_avatar_url: Option<String>,
     pub url: Option<String>,

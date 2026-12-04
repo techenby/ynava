@@ -93,7 +93,7 @@ pub async fn show(
             reason: mention.reason,
         })
         .collect();
-    let stage = TaskStage::from_status(found.status.as_deref());
+    let stage = TaskStage::from_status(found.status.as_deref(), found.status_category.as_deref());
     let label = match (found.source, found.card_number) {
         (TaskSource::Trello, Some(number)) => format!("Trello #{number}"),
         (TaskSource::Trello, None) => "Trello".to_owned(),

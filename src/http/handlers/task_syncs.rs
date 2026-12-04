@@ -10,6 +10,7 @@ pub async fn store(mut task: Task, session: Session) -> laravel::Result<Redirect
             update!(task {
                 title: ticket.title,
                 status: ticket.status,
+                status_category: ticket.status_category,
                 assignee: ticket.assignee,
                 assignee_avatar_url: ticket.assignee_avatar_url,
                 card_number: ticket.card_number,

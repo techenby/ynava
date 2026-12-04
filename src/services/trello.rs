@@ -50,6 +50,7 @@ pub async fn find(short_link: &str) -> laravel::Result<Result<Ticket, String>> {
         key: card.short_link,
         title: card.name,
         status: card.list.map(|list| list.name),
+        status_category: None,
         assignee_avatar_url: card
             .members
             .first()

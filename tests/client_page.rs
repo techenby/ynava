@@ -276,9 +276,29 @@ fn statuses_map_to_stages() {
         (Some("Done"), TaskStage::Done),
         (Some("Closed"), TaskStage::Done),
         (Some("Backlog"), TaskStage::ToDo),
+        (Some("Ready for Deployment"), TaskStage::Done),
+        (Some("Awaiting Release"), TaskStage::Done),
         (None, TaskStage::ToDo),
     ] {
-        assert_eq!(TaskStage::from_status(status), stage, "{status:?}");
+        assert_eq!(TaskStage::from_status(status, None), stage, "{status:?}");
+    }
+}
+
+#[test]
+fn jiras_status_category_places_statuses_the_names_dont() {
+    for (status, category, stage) in [
+        ("Blocked", "indeterminate", TaskStage::InProgress),
+        ("Won't Do", "done", TaskStage::Done),
+        ("Selected for Development", "new", TaskStage::ToDo),
+        // A name that's clear wins over the category.
+        ("BA Review", "indeterminate", TaskStage::InReview),
+        ("Ready for Deployment", "indeterminate", TaskStage::Done),
+    ] {
+        assert_eq!(
+            TaskStage::from_status(Some(status), Some(category)),
+            stage,
+            "{status}"
+        );
     }
 }
 

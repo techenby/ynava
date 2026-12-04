@@ -293,7 +293,10 @@ async fn refresh_tasks(
         match tickets::find(&TicketRef::of(&task)).await? {
             Ok(ticket) => {
                 let before = task.stage();
-                let after = TaskStage::from_status(ticket.status.as_deref());
+                let after = TaskStage::from_status(
+                    ticket.status.as_deref(),
+                    ticket.status_category.as_deref(),
+                );
                 let (changed_at, change_note) = if before == after {
                     (task.changed_at, task.change_note.clone())
                 } else {
@@ -306,6 +309,7 @@ async fn refresh_tasks(
                 update!(task {
                     title: ticket.title,
                     status: ticket.status,
+                    status_category: ticket.status_category,
                     assignee: ticket.assignee,
                     assignee_avatar_url: ticket.assignee_avatar_url,
                     card_number: ticket.card_number,
@@ -389,6 +393,7 @@ async fn find_or_create_task(
         ticket_key: ticket.key,
         title: ticket.title,
         status: ticket.status,
+        status_category: ticket.status_category,
         assignee: ticket.assignee,
         assignee_avatar_url: ticket.assignee_avatar_url,
         card_number: ticket.card_number,

@@ -37,10 +37,19 @@ pub fn parse_issue(json: &str) -> Result<Ticket, String> {
         .and_then(|api_url| api_url.split_once("/rest/"))
         .map(|(base, _)| format!("{base}/browse/{}", issue.key));
 
+    let (status, status_category) = match issue.fields.status {
+        Some(status) => (
+            present(status.name),
+            status.category.and_then(|category| present(category.key)),
+        ),
+        None => (None, None),
+    };
+
     Ok(Ticket {
         source: TaskSource::Jira,
         title: present(issue.fields.summary).unwrap_or_else(|| issue.key.clone()),
-        status: present(issue.fields.status.and_then(|status| status.name)),
+        status,
+        status_category,
         assignee_avatar_url: issue
             .fields
             .assignee
@@ -83,6 +92,13 @@ struct Fields {
 #[derive(Deserialize)]
 struct Status {
     name: Option<String>,
+    #[serde(rename = "statusCategory")]
+    category: Option<StatusCategory>,
+}
+
+#[derive(Deserialize)]
+struct StatusCategory {
+    key: Option<String>,
 }
 
 #[derive(Deserialize)]
