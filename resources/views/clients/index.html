@@ -1,15 +1,12 @@
 {% extends "ynava::layout" %}
 
 {% block content %}
-<div class="header">
-  <h1>Clients</h1>
-  <a class="quiet" href="{{ route("settings::show") }}">Settings</a>
-</div>
+<div class="header"><h1>Clients</h1></div>
 
 <h2>Add a client</h2>
 <form class="add" method="post" action="{{ route("clients::store") }}">
   {{ csrf_field() }}
-  <input class="grow" name="name" value="{{ old("name", "") }}" placeholder="Client name" autocomplete="off" required>
+  <input class="grow" id="add-client" name="name" value="{{ old("name", "") }}" placeholder="Client name" autocomplete="off" required>
   <button class="primary" type="submit">Add client</button>
   {% if error("name", form="client") %}<p class="field-error">{{ error("name", form="client") }}</p>{% endif %}
 </form>
