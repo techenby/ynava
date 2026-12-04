@@ -1,124 +1,250 @@
-import { Form } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
+import { useState } from 'react';
 
+import ClientHeader, { WorkCounts } from '@/components/ClientHeader';
+import { CodeBracketSquareIcon, TicketIcon, ViewColumnsIcon } from '@/components/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { routes } from '@/lib/routes';
-import type { Client, Repo } from '@/types';
+import type { Client } from '@/types';
+
+interface Tracker {
+    state: 'connected' | 'failed' | 'not_set_up' | 'unused';
+    summary: string | null;
+    error: string | null;
+}
 
 interface Props {
     client: Client;
-    repos: Repo[];
-    tasks: { id: number; label: string }[];
+    rail_initials: string;
+    counts: { tasks: number; open_pull_requests: number; attention: number; all_tasks: number };
+    repos: { id: number; full_name: string; owner: string; name: string; open_pull_requests: number }[];
+    github_synced_ago: string | null;
+    trackers: { jira: Tracker; trello: Tracker };
+    example_key: string;
 }
 
-export default function Edit({ client, repos, tasks }: Props) {
+/** The initials the rail makes from a name when none are chosen: "AH" for "Acme Health". */
+function madeUpInitials(name: string) {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '').slice(0, 2);
+    return letters.toUpperCase();
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+export default function Edit({ client, counts, repos, github_synced_ago, trackers, example_key }: Props) {
+    const [name, setName] = useState(client.name);
+    const [initials, setInitials] = useState(client.initials ?? '');
+    const preview = initials.trim().toUpperCase() || madeUpInitials(name);
+
     return (
-        <AppLayout title={`${client.name} settings · ynava`}>
-            <div className="header top">
-                <div className="grow">
-                    <h1>{client.name}</h1>
-                    <div className="meta">Client settings</div>
-                </div>
-            </div>
+        <AppLayout title={`${client.name} settings · ynava`} className="settings">
+            <ClientHeader
+                client={client}
+                tab="settings"
+                meta={
+                    <WorkCounts
+                        tasks={counts.tasks}
+                        openPullRequests={counts.open_pull_requests}
+                        attention={counts.attention}
+                    />
+                }
+            />
 
-            <h2>Repos</h2>
-            {repos.length > 0 && (
-                <div className="repos">
-                    {repos.map((repo) => (
-                        <span key={repo.id} className="chip">
-                            <a href={`https://github.com/${repo.full_name}`} title={repo.full_name}>
-                                {repo.name}
-                            </a>
-                            <Form action={routes.repos.destroy(repo.id)} method="delete">
-                                <button type="submit" aria-label={`Remove ${repo.full_name}`}>
-                                    ×
+            <section className="sec" id="identity">
+                <h2>Name</h2>
+                <p className="lede">Shown on the client page and, as initials, in the left rail.</p>
+                <Form
+                    className="card"
+                    action={routes.clients.update(client.id)}
+                    method="put"
+                    errorBag="details"
+                    options={{ preserveScroll: true }}
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <div className="fields">
+                                <div className="field">
+                                    <label htmlFor="name">Client name</label>
+                                    <input
+                                        id="name"
+                                        name="name"
+                                        value={name}
+                                        onChange={(event) => setName(event.target.value)}
+                                        required
+                                    />
+                                </div>
+                                <div className="field">
+                                    <label htmlFor="initials">Initials</label>
+                                    <input
+                                        id="initials"
+                                        name="initials"
+                                        value={initials}
+                                        placeholder={madeUpInitials(name)}
+                                        maxLength={3}
+                                        onChange={(event) => setInitials(event.target.value)}
+                                    />
+                                </div>
+                                {errors.name && <p className="field-error">{errors.name}</p>}
+                                {errors.initials && <p className="field-error">{errors.initials}</p>}
+                            </div>
+                            <div className="card-foot">
+                                <span className="rail-preview">
+                                    <span className="rail-item active">{preview}</span>
+                                    In the rail
+                                </span>
+                                <button className="primary" type="submit" disabled={processing}>
+                                    Save
                                 </button>
-                            </Form>
-                        </span>
-                    ))}
-                </div>
-            )}
-            <Form className="add" action={routes.clients.repos(client.id)} method="post" errorBag="repo" resetOnSuccess>
-                {({ errors }) => (
-                    <>
-                        <input
-                            className="grow"
-                            name="full_name"
-                            placeholder="owner/repo, e.g. acme/monorepo"
-                            autoComplete="off"
-                            required
-                        />
-                        <button className="primary" type="submit">
-                            Add repo
-                        </button>
-                        {errors.full_name && <p className="field-error">{errors.full_name}</p>}
-                    </>
-                )}
-            </Form>
+                            </div>
+                        </>
+                    )}
+                </Form>
+            </section>
 
-            <h2>Add a pull request</h2>
-            {repos.length > 0 ? (
-                <>
+            <section className="sec" id="repos">
+                <h2>Repos</h2>
+                <p className="lede">
+                    Open PRs from these repos show on the client page. A PR links to a task when its branch or title has
+                    its key, like <span className="nowrap">{example_key}</span>.
+                </p>
+                <div className="card">
+                    {repos.length > 0 && (
+                        <ul className="list flat">
+                            {repos.map((repo) => (
+                                <li key={repo.id} className="repo-row">
+                                    <CodeBracketSquareIcon />
+                                    <a className="key" href={`https://github.com/${repo.full_name}`}>
+                                        <span className="owner">{repo.owner}/</span>
+                                        {repo.name}
+                                    </a>
+                                    <span className="info">
+                                        {plural(repo.open_pull_requests, 'open PR')}
+                                        {github_synced_ago && ` · synced ${github_synced_ago}`}
+                                    </span>
+                                    <Form
+                                        action={routes.repos.destroy(repo.id)}
+                                        method="delete"
+                                        options={{ preserveScroll: true }}
+                                    >
+                                        <button
+                                            className="remove"
+                                            type="submit"
+                                            title={`Remove ${repo.full_name}`}
+                                            aria-label={`Remove ${repo.full_name}`}
+                                        >
+                                            ×
+                                        </button>
+                                    </Form>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                     <Form
-                        className="add"
-                        action={routes.clients.pullRequests(client.id)}
+                        className={`add-row${repos.length > 0 ? '' : ' first'}`}
+                        action={routes.clients.repos(client.id)}
                         method="post"
-                        errorBag="pull_request"
+                        errorBag="repo"
                         resetOnSuccess
+                        options={{ preserveScroll: true }}
                     >
-                        {({ errors }) => (
+                        {({ errors, processing }) => (
                             <>
-                                <select name="repo_id" required>
-                                    {repos.map((repo) => (
-                                        <option key={repo.id} value={repo.id}>
-                                            {repo.name}
-                                        </option>
-                                    ))}
-                                </select>
                                 <input
-                                    className="number"
-                                    name="number"
-                                    placeholder="PR #"
-                                    inputMode="numeric"
+                                    name="full_name"
+                                    placeholder="owner/repo, e.g. acme/monorepo"
                                     autoComplete="off"
                                     required
                                 />
-                                <select name="task_id" defaultValue="">
-                                    <option value="">No ticket</option>
-                                    {tasks.map((task) => (
-                                        <option key={task.id} value={task.id}>
-                                            {task.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <button className="primary" type="submit">
-                                    Add PR
+                                <button className="primary" type="submit" disabled={processing}>
+                                    Add repo
                                 </button>
-                                {(['repo_id', 'number', 'task_id'] as const).map(
-                                    (field) =>
-                                        errors[field] && (
-                                            <p key={field} className="field-error">
-                                                {errors[field]}
-                                            </p>
-                                        ),
-                                )}
+                                {errors.full_name && <p className="field-error">{errors.full_name}</p>}
                             </>
                         )}
                     </Form>
-                    <p className="muted">
-                        Open pull requests come in by themselves when ynava syncs; add one here only if it isn&apos;t
-                        picked up.
-                    </p>
-                </>
-            ) : (
-                <p className="muted">Add a repo first.</p>
-            )}
+                </div>
+            </section>
 
-            <h2>Delete client</h2>
-            <Form action={routes.clients.destroy(client.id)} method="delete">
-                <button className="quiet danger" type="submit">
-                    Delete {client.name}
-                </button>
-            </Form>
+            <section className="sec" id="trackers">
+                <h2>Trackers</h2>
+                <p className="lede">
+                    Where this client&apos;s tasks come from. Add a task by its Jira key or a Trello card link.
+                </p>
+                <ul className="list">
+                    <li className="tracker">
+                        <span className="logo">
+                            <TicketIcon />
+                        </span>
+                        <div>
+                            <div className="name">Jira</div>
+                            <div className="sub">{trackers.jira.summary ?? 'No Jira tasks yet'}</div>
+                        </div>
+                        <div className="acts">
+                            <TrackerState tracker={trackers.jira} name="Jira" />
+                        </div>
+                    </li>
+                    <li className="tracker">
+                        <span className="logo">
+                            <ViewColumnsIcon />
+                        </span>
+                        <div>
+                            <div className="name">Trello</div>
+                            <div className="sub">{trackers.trello.summary ?? 'No Trello cards yet'}</div>
+                        </div>
+                        <div className="acts">
+                            <TrackerState tracker={trackers.trello} name="Trello" />
+                            {trackers.trello.state === 'not_set_up' && (
+                                <Link className="quiet" href={routes.settings.show()}>
+                                    Set up in Settings
+                                </Link>
+                            )}
+                        </div>
+                    </li>
+                </ul>
+            </section>
+
+            <section className="sec" id="danger">
+                <div className="card danger-card">
+                    <div className="danger-body">
+                        <div>
+                            <div className="name">Delete {client.name}</div>
+                            <div className="sub">
+                                Removes its {plural(counts.all_tasks, 'task')} and {plural(repos.length, 'repo')} from
+                                ynava. Nothing changes in GitHub, Jira or Trello.
+                            </div>
+                        </div>
+                        <Form action={routes.clients.destroy(client.id)} method="delete">
+                            <button className="quiet md danger" type="submit">
+                                Delete client
+                            </button>
+                        </Form>
+                    </div>
+                </div>
+            </section>
         </AppLayout>
     );
+}
+
+function TrackerState({ tracker, name }: { tracker: Tracker; name: string }) {
+    switch (tracker.state) {
+        case 'connected':
+            return (
+                <span className="sub state">
+                    <span className="dot"></span>
+                    Connected
+                </span>
+            );
+        case 'failed':
+            return (
+                <span className="sub state" title={tracker.error ?? undefined}>
+                    <span className="dot off"></span>
+                    Couldn&apos;t reach {name}
+                </span>
+            );
+        case 'not_set_up':
+            return <span className="sub state">Not set up</span>;
+        default:
+            return null;
+    }
 }

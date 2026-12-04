@@ -21,6 +21,19 @@ export interface Client {
     created_at: string | null;
 }
 
+export interface SourceStatus {
+    name: 'GitHub' | 'Jira' | 'Trello';
+    state: 'syncing' | 'synced' | 'failed' | 'waiting';
+    error: string | null;
+}
+
+export interface SyncLine {
+    is_syncing: boolean;
+    sources: SourceStatus[];
+    names: string;
+    synced_ago: string | null;
+}
+
 export interface Repo {
     id: number;
     full_name: string;
@@ -60,9 +73,9 @@ export interface TaskRow {
     source: 'jira' | 'trello';
     pull_requests: PullRequestRow[];
     change_note: string | null;
-    changed_at: string | null;
+    changed_ago: string | null;
     as_of: string | null;
-    refreshed_at: string | null;
+    refreshed_ago: string | null;
 }
 
 export interface StageGroup {

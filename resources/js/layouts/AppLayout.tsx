@@ -5,7 +5,15 @@ import { Cog6ToothIcon, HomeIcon, PlusIcon } from '@/components/icons';
 import { routes } from '@/lib/routes';
 import type { SharedProps } from '@/types';
 
-export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
+export default function AppLayout({
+    title,
+    className,
+    children,
+}: {
+    title: string;
+    className?: string;
+    children: ReactNode;
+}) {
     const { rail, status, error } = usePage<SharedProps>().props;
 
     return (
@@ -44,7 +52,7 @@ export default function AppLayout({ title, children }: { title: string; children
                     <Cog6ToothIcon />
                 </Link>
             </nav>
-            <main>
+            <main className={className}>
                 {status && <div className="flash">{status}</div>}
                 {error && <div className="alert">{error}</div>}
                 {children}

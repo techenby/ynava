@@ -5,11 +5,12 @@ export const routes = {
         store: () => '/clients',
         show: (client: number) => `/clients/${client}`,
         edit: (client: number) => `/clients/${client}/edit`,
+        update: (client: number) => `/clients/${client}`,
+        taskPreview: (client: number) => `/clients/${client}/task-preview`,
         destroy: (client: number) => `/clients/${client}`,
         syncs: (client: number) => `/clients/${client}/syncs`,
         repos: (client: number) => `/clients/${client}/repos`,
         tasks: (client: number) => `/clients/${client}/tasks`,
-        pullRequests: (client: number) => `/clients/${client}/pull-requests`,
     },
     repos: { destroy: (repo: number) => `/repos/${repo}` },
     tasks: {
