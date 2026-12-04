@@ -1,4 +1,4 @@
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use laravel_rust_tauri::Tauri;
@@ -7,6 +7,7 @@ use crate::http::handlers::clients;
 use crate::models::{Client, Task};
 use crate::services::desktop;
 use crate::services::tickets::{self, TicketRef};
+use crate::support::mentions;
 
 #[laravel::input]
 #[validate(anyone, form = "task")]
@@ -28,12 +29,13 @@ pub async fn store(client: Client, Valid(input): Valid<NewTask>) -> laravel::Res
         invalid!(ticket => format!("{} is already added.", ticket.key()));
     }
 
+    let mentions = mentions::untracked_mentioning(&client, &ticket).await?;
     let ticket = match tickets::find(&ticket).await? {
         Ok(ticket) => ticket,
         Err(message) => invalid!(ticket => message),
     };
 
-    create!(client.tasks() {
+    let task = create!(client.tasks() {
         source: ticket.source,
         ticket_key: ticket.key,
         title: ticket.title,
@@ -41,9 +43,15 @@ pub async fn store(client: Client, Valid(input): Valid<NewTask>) -> laravel::Res
         assignee: ticket.assignee,
         assignee_avatar_url: ticket.assignee_avatar_url,
         card_number: ticket.card_number,
+        trello_board: ticket.board,
         url: ticket.url,
     })
     .await?;
+
+    for mention in mentions {
+        let mut pull_request = mention.pull_request;
+        update!(pull_request { task_id: task.id }).await?;
+    }
 
     Ok(redirect!(clients::show, &client))
 }

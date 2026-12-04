@@ -1,6 +1,6 @@
 use app::http::handlers::clients::{self, pull_requests};
 use app::http::handlers::task_pull_requests;
-use app::models::{Checks, Client, PullRequest, Repo, Task, TaskStage};
+use app::models::{Checks, Client, PullRequest, Repo, Task, TaskSource, TaskStage};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -320,6 +320,138 @@ async fn merged_pull_requests_stay_under_a_task_that_isnt_done(
                 .equals("signal.text", "Merged")
                 .etc()
         });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn client_settings_saves_the_name_and_initials(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+
+    app.put(route!(clients::update, &client)?)
+        .form([("name", "Acme Health"), ("initials", "ahc")])
+        .await
+        .assert_redirect_to(route!(clients::edit, &client)?);
+
+    let client = Client::find_or_fail(client.id).await?;
+    assert_eq!(client.name, "Acme Health");
+    assert_eq!(client.rail_initials(), "AHC");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn client_settings_initials_are_short(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+
+    app.put(route!(clients::update, &client)?)
+        .form([("name", "Acme Health"), ("initials", "TOOLONG")])
+        .await
+        .assert_invalid_in("details", &["initials"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn client_settings_summarizes_repos_trackers_and_what_deleting_removes(
+    app: Application,
+) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    let repo = create!(Repo {
+        client: &client,
+        full_name: "acme-health/monorepo"
+    })
+    .await?;
+    create!(PullRequest {
+        repo: &repo,
+        number: 1
+    })
+    .await?;
+    create!(PullRequest {
+        repo: &repo,
+        number: 2,
+        is_open: false
+    })
+    .await?;
+    create!(Task::factory() {
+        client: &client,
+        ticket_key: "AH-214",
+        url: "https://acme-health.atlassian.net/browse/AH-214",
+    })
+    .await?;
+    create!(Task::factory() { client: &client, ticket_key: "AH-198", status: "Done" }).await?;
+
+    app.get(route!(clients::edit, &client)?)
+        .await
+        .assert_inertia()
+        .equals("counts.all_tasks", 2)
+        .equals("counts.tasks", 1)
+        .first("repos", |repo| {
+            repo.equals("owner", "acme-health")
+                .equals("name", "monorepo")
+                .equals("open_pull_requests", 1)
+                .etc()
+        })
+        .equals("trackers.jira.state", "connected")
+        .equals(
+            "trackers.jira.summary",
+            "acme-health.atlassian.net · project AH",
+        )
+        .equals("trackers.trello.state", "not_set_up");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_sync_line_reports_each_source(app: Application) -> laravel::Result<()> {
+    let client = create!(Client::factory() { trello_error: "connection refused" }).await?;
+    create!(Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    create!(Task::factory() { client: &client, source: TaskSource::Trello, ticket_key: "AbCd1234" }).await?;
+
+    app.get(route!(clients::show, &client)?)
+        .await
+        .assert_inertia()
+        .equals("sync.names", "Trello and GitHub")
+        .equals("sync.sources.0.name", "GitHub")
+        .equals("sync.sources.0.state", "synced")
+        .equals("sync.sources.1.name", "Trello")
+        .equals("sync.sources.1.state", "failed")
+        .equals("work.groups.2.tasks.0.as_of", "Not synced yet");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_client_gets_the_setup_steps(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+
+    app.get(route!(clients::show, &client)?)
+        .await
+        .assert_inertia()
+        .equals("is_new", true)
+        .equals("added", "Added today");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn filters_that_match_nothing_are_named(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    create!(Task::factory() { client: &client, status: "To Do" }).await?;
+
+    app.get(format!(
+        "{}?assignee=Priya+Shah&status=in_review",
+        route!(clients::show, &client)?
+    ))
+    .await
+    .assert_inertia()
+    .equals("is_new", false)
+    .equals("work.is_empty", true)
+    .equals("filter_labels", json!(["Priya Shah", "In review"]));
 
     Ok(())
 }

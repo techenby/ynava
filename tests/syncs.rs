@@ -298,7 +298,7 @@ async fn opening_a_client_that_is_due_syncs_it_in_the_background(
     app.get(route!(clients::show, &client)?)
         .await
         .assert_inertia()
-        .equals("is_syncing", true);
+        .equals("sync.is_syncing", true);
 
     Ok(())
 }

@@ -1,6 +1,7 @@
-use app::http::handlers::clients::{self, tasks};
+use app::http::handlers::clients::{self, task_previews, tasks};
 use app::models::{Client, PullRequest, Task, TrelloAccount};
 use laravel::http::client as http;
+use laravel::model::create;
 use laravel::process;
 use laravel::testing::prelude::*;
 
@@ -151,6 +152,117 @@ async fn removing_a_task_moves_its_pull_requests_to_no_ticket(
         json!({ "id": pull_request.id, "task_id": null }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn adding_a_task_links_the_open_pull_requests_that_mention_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let _processes = process::fake().with("jira issue view ABC-123 --raw", JIRA_ISSUE);
+    let client = Client::factory().create().await?;
+    let repo = create!(app::models::Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    let by_branch = create!(PullRequest {
+        repo: &repo,
+        number: 1,
+        branch: "abc-123-badges"
+    })
+    .await?;
+    let by_title = create!(PullRequest {
+        repo: &repo,
+        number: 2,
+        title: "ABC-123: badge download"
+    })
+    .await?;
+    let unrelated = create!(PullRequest {
+        repo: &repo,
+        number: 3,
+        title: "Upgrade Laravel"
+    })
+    .await?;
+
+    app.post(route!(tasks::store, &client)?)
+        .form([("ticket", "ABC-123")])
+        .await
+        .assert_redirect();
+
+    let task = Task::query()
+        .filter(Task::ticket_key.eq("ABC-123"))
+        .first()
+        .await?
+        .expect("the task was added");
+    assert_eq!(
+        PullRequest::find_or_fail(by_branch.id).await?.task_id,
+        Some(task.id)
+    );
+    assert_eq!(
+        PullRequest::find_or_fail(by_title.id).await?.task_id,
+        Some(task.id)
+    );
+    assert_eq!(PullRequest::find_or_fail(unrelated.id).await?.task_id, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_preview_shows_the_ticket_and_the_pull_requests_that_will_link(
+    app: Application,
+) -> laravel::Result<()> {
+    let _processes = process::fake().with("jira issue view ABC-123 --raw", JIRA_ISSUE);
+    let client = Client::factory().create().await?;
+    let repo = create!(app::models::Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    create!(PullRequest {
+        repo: &repo,
+        number: 1,
+        branch: "abc-123-badges"
+    })
+    .await?;
+    create!(PullRequest {
+        repo: &repo,
+        number: 2,
+        title: "ABC-123: badge download"
+    })
+    .await?;
+
+    app.get(format!(
+        "{}?ticket=abc-123",
+        route!(task_previews::show, &client)?
+    ))
+    .await
+    .assert_ok()
+    .assert_json_path("state", "found")
+    .assert_json_path("ticket.label", "ABC-123")
+    .assert_json_path("ticket.stage_label", "In progress")
+    .assert_json_path("will_link.0.reason", "Branch abc-123-badges")
+    .assert_json_path("will_link.1.reason", "Title mentions ABC-123");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_preview_says_when_a_ticket_cant_be_added(app: Application) -> laravel::Result<()> {
+    let processes = process::fake();
+    let client = Client::factory().create().await?;
+    create!(Task::factory() { client: &client, ticket_key: "ABC-9" }).await?;
+    let preview = route!(task_previews::show, &client)?;
+
+    app.get(format!("{preview}?ticket=ABC-9"))
+        .await
+        .assert_json_path("state", "added");
+    app.get(format!("{preview}?ticket=hello"))
+        .await
+        .assert_json_path("state", "invalid");
+
+    processes.assert_nothing_ran();
 
     Ok(())
 }

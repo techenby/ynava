@@ -28,7 +28,7 @@ pub async fn sync_client(mut client: Client) -> laravel::Result<SyncSummary> {
     update!(client {
         sync_started_at: started,
         last_sync_started_at: started,
-        syncing_source: "github",
+        syncing_source: "jira",
     })
     .await?;
 
@@ -46,26 +46,6 @@ pub async fn sync_client(mut client: Client) -> laravel::Result<SyncSummary> {
 }
 
 async fn sync_sources(client: &mut Client, summary: &mut SyncSummary) -> laravel::Result<()> {
-    let before = summary.problems.len();
-    pull_open_pull_requests(client, summary).await?;
-    let github_problems = summary.problems[before..].join(" ");
-    let github_error = Some(github_problems).filter(|problems| !problems.is_empty());
-    match github_error {
-        None => {
-            update!(client {
-                github_synced_at: laravel::now(),
-                github_error: None::<String>
-            })
-            .await?
-        }
-        Some(error) => {
-            update!(client {
-                github_error: error
-            })
-            .await?
-        }
-    }
-
     for source in [TaskSource::Jira, TaskSource::Trello] {
         let name = match source {
             TaskSource::Jira => "jira",
@@ -102,6 +82,30 @@ async fn sync_sources(client: &mut Client, summary: &mut SyncSummary) -> laravel
                 })
                 .await?
             }
+        }
+    }
+
+    update!(client {
+        syncing_source: "github"
+    })
+    .await?;
+    let before = summary.problems.len();
+    pull_open_pull_requests(client, summary).await?;
+    let github_problems = summary.problems[before..].join(" ");
+    let github_error = Some(github_problems).filter(|problems| !problems.is_empty());
+    match github_error {
+        None => {
+            update!(client {
+                github_synced_at: laravel::now(),
+                github_error: None::<String>
+            })
+            .await?
+        }
+        Some(error) => {
+            update!(client {
+                github_error: error
+            })
+            .await?
         }
     }
 

@@ -1,3 +1,4 @@
+use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -72,10 +73,12 @@ pub struct TaskRow {
     pub pull_requests: Vec<PullRequestRow>,
     /// "Moved from In progress", when the latest sync moved it.
     pub change_note: Option<String>,
-    pub changed_at: Option<Timestamp>,
+    /// "just now", "4 minutes ago": when the latest sync changed it.
+    pub changed_ago: Option<String>,
     /// "As of 9:42", when its source couldn't be reached.
     pub as_of: Option<String>,
-    pub refreshed_at: Option<Timestamp>,
+    /// When it was last refreshed from Jira or Trello, like "2 minutes ago".
+    pub refreshed_ago: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -254,12 +257,15 @@ impl TaskRow {
         Self {
             source: task.source,
             change_note: task.change_note.clone().filter(|_| is_changed),
-            changed_at: task.changed_at.filter(|_| is_changed),
+            changed_ago: task
+                .changed_at
+                .filter(|_| is_changed)
+                .map(changed_ago),
             as_of: match task.source {
                 TaskSource::Jira => context.jira_as_of.clone(),
                 TaskSource::Trello => context.trello_as_of.clone(),
             },
-            refreshed_at: task.updated_at,
+            refreshed_ago: task.updated_at.map(|updated_at| updated_at.for_humans()),
             id: task.id,
             label: task.label(),
             title: task.title.clone(),
@@ -353,5 +359,14 @@ fn as_of(synced_at: Option<Timestamp>) -> String {
                 .strftime("%-I:%M")
         ),
         None => "Not synced yet".to_owned(),
+    }
+}
+
+/// "just now" for the last minute, then "4 minutes ago" and so on.
+fn changed_ago(changed_at: Timestamp) -> String {
+    if changed_at.plus(1.minute()).is_past() {
+        changed_at.for_humans()
+    } else {
+        "just now".to_owned()
     }
 }
