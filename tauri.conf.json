@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Tasks",
+  "productName": "ynava",
   "version": "0.1.0",
-  "identifier": "dev.prototype.laravel-rust-tasks",
+  "identifier": "dev.ynava.desktop",
   "build": {},
   "app": {
     "windows": [],
