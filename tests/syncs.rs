@@ -208,13 +208,20 @@ async fn pull_requests_that_are_no_longer_open_are_closed(app: Application) -> l
         title: "Merged last week"
     })
     .await?;
-    let _processes = process::fake().with("gh pr list --repo acme/monorepo *", GH_PR_LIST);
+    let _processes = process::fake()
+        .with("gh pr list --repo acme/monorepo *", GH_PR_LIST)
+        .with(
+            "gh pr view 400 --repo acme/monorepo *",
+            gh_view("MERGED", "Merged last week"),
+        );
 
     app.post(route!(syncs::store, &client)?)
         .await
         .assert_redirect();
 
-    assert!(!PullRequest::find_or_fail(merged.id).await?.is_open);
+    let merged = PullRequest::find_or_fail(merged.id).await?;
+    assert!(!merged.is_open);
+    assert_eq!(merged.is_merged, Some(true));
     assert!(pull_request(&repo, 482).await?.is_open);
 
     Ok(())
@@ -293,6 +300,77 @@ async fn opening_a_client_that_is_due_syncs_it_in_the_background(
         .assert_ok()
         .assert_see("Syncing with")
         .assert_see(r#"<meta http-equiv="refresh""#);
+
+    Ok(())
+}
+
+fn gh_view(state: &str, title: &str) -> String {
+    json!({ "state": state, "title": title, "author": { "login": "alice" } }).to_string()
+}
+
+#[laravel::test]
+async fn closed_pull_requests_are_asked_about_once(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    let repo = create!(Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    let added_by_hand = create!(PullRequest {
+        repo: &repo,
+        number: 339,
+        is_open: false
+    })
+    .await?;
+    let abandoned = create!(PullRequest {
+        repo: &repo,
+        number: 340,
+        is_open: false
+    })
+    .await?;
+    let processes = process::fake()
+        .with("gh pr list --repo acme/monorepo *", "[]")
+        .with(
+            "gh pr view 339 --repo acme/monorepo *",
+            gh_view("MERGED", "ABC-69: Add the overview report"),
+        )
+        .with(
+            "gh pr view 340 --repo acme/monorepo *",
+            gh_view("CLOSED", "Try another approach"),
+        );
+
+    app.post(route!(syncs::store, &client)?)
+        .await
+        .assert_redirect();
+    app.post(route!(syncs::store, &client)?)
+        .await
+        .assert_redirect();
+
+    let added_by_hand = PullRequest::find_or_fail(added_by_hand.id).await?;
+    assert_eq!(added_by_hand.is_merged, Some(true));
+    assert_eq!(
+        added_by_hand.title.as_deref(),
+        Some("ABC-69: Add the overview report")
+    );
+    assert_eq!(added_by_hand.author.as_deref(), Some("alice"));
+    assert_eq!(
+        PullRequest::find_or_fail(abandoned.id).await?.is_merged,
+        Some(false)
+    );
+    let views = processes
+        .ran()
+        .iter()
+        .filter(|process| {
+            process
+                .arguments()
+                .iter()
+                .any(|argument| argument == "view")
+        })
+        .count();
+    assert_eq!(
+        views, 2,
+        "each closed pull request is looked up once, not on every sync"
+    );
 
     Ok(())
 }

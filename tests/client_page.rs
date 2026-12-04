@@ -86,7 +86,7 @@ async fn pull_requests_show_their_review_state_under_their_task(
 }
 
 #[laravel::test]
-async fn closed_pull_requests_leave_the_page(app: Application) -> laravel::Result<()> {
+async fn closed_pull_requests_with_no_task_leave_the_page(app: Application) -> laravel::Result<()> {
     let client = Client::factory().create().await?;
     let repo = create!(Repo {
         client: &client,
@@ -263,4 +263,44 @@ fn statuses_map_to_stages() {
     ] {
         assert_eq!(TaskStage::from_status(status), stage, "{status:?}");
     }
+}
+
+#[laravel::test]
+async fn merged_pull_requests_stay_under_a_task_that_isnt_done(
+    app: Application,
+) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    let repo = create!(Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    let task =
+        create!(Task::factory() { client: &client, ticket_key: "ABC-69", status: "BA Review" })
+            .await?;
+    create!(PullRequest {
+        repo: &repo,
+        task: &task,
+        number: 339,
+        title: "ABC-69: Add the overview report",
+        is_open: false,
+        is_merged: true,
+    })
+    .await?;
+
+    app.get(route!(clients::show, &client)?)
+        .await
+        .assert_ok()
+        .assert_see("1 task · 0 open PRs")
+        .assert_see_in_order(&[
+            "In review",
+            "ABC-69",
+            "monorepo #339",
+            "Add the overview report",
+            "Merged",
+        ])
+        .assert_dont_see("No PR yet")
+        .assert_dont_see(r#"Needs attention <span class="count">"#);
+
+    Ok(())
 }

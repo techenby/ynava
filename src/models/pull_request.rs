@@ -30,9 +30,11 @@ pub struct PullRequest {
     pub title: Option<String>,
     /// The GitHub login of whoever opened it.
     pub author: Option<String>,
-    /// Closed and merged pull requests stay, but leave the client's page...
+    /// Closed and merged pull requests stay under their task, but leave "Needs attention"...
     #[default]
     pub is_open: bool,
+    /// Whether a closed pull request was merged; `None` while it's open, or until a sync checks.
+    pub is_merged: Option<bool>,
     #[default]
     pub is_draft: bool,
     pub checks: Option<Checks>,
@@ -55,6 +57,18 @@ impl PullRequest {
     /// What to say beside it: for one with no task, that it has none; otherwise its review and checks.
     #[must_use]
     pub fn signal(&self) -> Signal {
+        if !self.is_open {
+            let text = if self.is_merged == Some(true) {
+                "Merged"
+            } else {
+                "Closed"
+            };
+            return Signal {
+                text: text.to_owned(),
+                is_bad: false,
+            };
+        }
+
         let mut parts: Vec<String> = Vec::new();
 
         if self.task_id.is_none() {

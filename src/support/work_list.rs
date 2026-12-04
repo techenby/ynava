@@ -58,7 +58,8 @@ pub struct PullRequestRow {
     pub title: String,
     pub url: String,
     pub author: Option<String>,
-    pub is_draft: bool,
+    /// "open", "draft", "merged" or "closed", for its icon.
+    pub state: &'static str,
     pub signal: Signal,
 }
 
@@ -75,6 +76,10 @@ impl WorkList {
                     .iter()
                     .map(move |pull_request| (repo, pull_request))
             })
+            .collect();
+        let open: Vec<(&Repo, &PullRequest)> = pull_requests
+            .iter()
+            .copied()
             .filter(|(_, pull_request)| pull_request.is_open)
             .collect();
         let tasks: Vec<&Task> = client
@@ -98,7 +103,7 @@ impl WorkList {
                 .is_none_or(|shown| shown == status)
         };
 
-        let untracked: Vec<(&Repo, &PullRequest)> = pull_requests
+        let untracked: Vec<(&Repo, &PullRequest)> = open
             .iter()
             .copied()
             .filter(|(_, pull_request)| pull_request.task_id.is_none())
@@ -157,7 +162,7 @@ impl WorkList {
             attention,
             groups,
             task_count: tasks.len(),
-            open_pull_request_count: pull_requests.len(),
+            open_pull_request_count: open.len(),
             attention_count: untracked.len(),
             assignees,
             is_empty,
@@ -212,7 +217,16 @@ impl PullRequestRow {
                 repo.full_name, pull_request.number
             ),
             author: pull_request.author.clone(),
-            is_draft: pull_request.is_draft,
+            state: match (
+                pull_request.is_open,
+                pull_request.is_merged,
+                pull_request.is_draft,
+            ) {
+                (false, Some(true), _) => "merged",
+                (false, _, _) => "closed",
+                (true, _, true) => "draft",
+                (true, _, false) => "open",
+            },
             signal: pull_request.signal(),
         }
     }

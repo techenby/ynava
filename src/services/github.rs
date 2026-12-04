@@ -134,6 +134,55 @@ pub async fn open_pull_requests(full_name: &str) -> Result<Vec<OpenPullRequest>,
         .map_err(|error| format!("Couldn't read GitHub's response for {full_name}: {error}"))
 }
 
+/// How a pull request that's no longer open ended, from `gh pr view`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ClosedPullRequest {
+    pub title: String,
+    #[serde(default, deserialize_with = "author_login")]
+    pub author: Option<String>,
+    state: String,
+}
+
+impl ClosedPullRequest {
+    #[must_use]
+    pub fn is_merged(&self) -> bool {
+        self.state == "MERGED"
+    }
+}
+
+/// Look up one pull request in `owner/name`. The error is a message to show the user.
+pub async fn closed_pull_request(
+    full_name: &str,
+    number: i64,
+) -> Result<ClosedPullRequest, String> {
+    let number = number.to_string();
+    let result = cli::command([
+        "gh",
+        "pr",
+        "view",
+        &number,
+        "--repo",
+        full_name,
+        "--json",
+        "state,title,author",
+    ])
+    .timeout(1.minute())
+    .run()
+    .await
+    .map_err(|error| cli::describe_failure("gh", "brew install gh", &error))?;
+
+    if result.failed() {
+        return Err(format!(
+            "GitHub couldn't load {full_name} #{number}: {}",
+            cli::failure_details(&result)
+        ));
+    }
+
+    serde_json::from_str(&result.output()).map_err(|error| {
+        format!("Couldn't read GitHub's response for {full_name} #{number}: {error}")
+    })
+}
+
 fn author_login<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {

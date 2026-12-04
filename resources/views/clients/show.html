@@ -77,7 +77,7 @@
     <div class="group">{% include "ynava::icons.exclamation-circle" %}Needs attention <span class="count">{{ work.attention|length }}</span></div>
     {% for pull_request in work.attention %}
     <div class="attn-row">
-      {% if pull_request.is_draft %}{% include "ynava::icons.git-pull-request-draft" %}{% else %}{% include "ynava::icons.git-pull-request" %}{% endif %}
+      {% include "ynava::partials.pull-request-icon" %}
       <a class="pr-number" href="{{ pull_request.url }}">{{ pull_request.repo_name }} #{{ pull_request.number }}</a>
       <span class="pr-title">{{ pull_request.title }}</span>
       <span class="signal{% if pull_request.signal.is_bad %} bad{% endif %}">{{ pull_request.signal.text }}</span>
@@ -135,7 +135,7 @@
     <ul class="prs">
       {% for pull_request in task.pull_requests %}
       <li class="pr">
-        {% if pull_request.is_draft %}{% include "ynava::icons.git-pull-request-draft" %}{% else %}{% include "ynava::icons.git-pull-request" %}{% endif %}
+        {% include "ynava::partials.pull-request-icon" %}
         <a class="pr-number" href="{{ pull_request.url }}">{{ pull_request.repo_name }} #{{ pull_request.number }}</a>
         <span class="pr-title">{{ pull_request.title }}</span>
         <span class="signal{% if pull_request.signal.is_bad %} bad{% endif %}">{{ pull_request.signal.text }}</span>

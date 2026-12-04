@@ -84,6 +84,8 @@ async fn pull_open_pull_requests(
             .is_open(false)
             .await?;
 
+        record_how_closed_ones_ended(&repo, summary).await?;
+
         for pull in open {
             summary.found += 1;
 
@@ -115,6 +117,7 @@ async fn pull_open_pull_requests(
                         author: pull.author,
                         task_id: task_id,
                         is_open: true,
+                        is_merged: None::<bool>,
                         is_draft: pull.is_draft,
                         checks: checks,
                         approvals: approvals,
@@ -131,6 +134,7 @@ async fn pull_open_pull_requests(
                         author: pull.author,
                         task_id: task_id,
                         is_open: true,
+                        is_merged: None::<bool>,
                         is_draft: pull.is_draft,
                         checks: checks,
                         approvals: approvals,
@@ -144,6 +148,37 @@ async fn pull_open_pull_requests(
                     }
                 }
             }
+        }
+    }
+
+    Ok(())
+}
+
+/// Ask GitHub, once each, whether the repo's pull requests that are no longer open were merged or
+/// closed, filling in the titles of any that were added by hand.
+async fn record_how_closed_ones_ended(
+    repo: &Repo,
+    summary: &mut SyncSummary,
+) -> laravel::Result<()> {
+    let unchecked = PullRequest::query()
+        .filter(PullRequest::repo_id.eq(repo.id))
+        .filter(PullRequest::is_open.eq(false))
+        .filter(PullRequest::is_merged.is_null())
+        .get()
+        .await?;
+
+    for mut pull_request in unchecked {
+        match github::closed_pull_request(&repo.full_name, pull_request.number).await {
+            Ok(closed) => {
+                let is_merged = closed.is_merged();
+                update!(pull_request {
+                    is_merged: is_merged,
+                    title: closed.title,
+                    author: closed.author,
+                })
+                .await?;
+            }
+            Err(problem) => summary.problems.push(problem),
         }
     }
 

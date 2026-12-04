@@ -46,11 +46,10 @@ pub async fn show(mut client: Client, Query(filters): Query<Filters>) -> laravel
         .load((
             Client::repos
                 .query(|repos| repos.order_by(Repo::full_name.asc()))
-                .with(Repo::pull_requests.query(|pull_requests| {
-                    pull_requests
-                        .filter(PullRequest::is_open.eq(true))
-                        .order_by(PullRequest::number.asc())
-                })),
+                .with(
+                    Repo::pull_requests
+                        .query(|pull_requests| pull_requests.order_by(PullRequest::number.asc())),
+                ),
             Client::tasks.query(|tasks| tasks.order_by(Task::id.asc())),
         ))
         .await?;
