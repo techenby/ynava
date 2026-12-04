@@ -23,6 +23,8 @@ pub async fn find(short_link: &str) -> laravel::Result<Result<Ticket, String>> {
             "list": true,
             "members": true,
             "member_fields": "fullName,avatarUrl",
+            "board": true,
+            "board_fields": "name",
         }))
         .timeout(15.seconds());
 
@@ -54,6 +56,7 @@ pub async fn find(short_link: &str) -> laravel::Result<Result<Ticket, String>> {
             .and_then(|member| member.avatar_url.as_ref())
             .map(|url| format!("{url}/50.png")),
         card_number: card.id_short,
+        board: card.board.map(|board| board.name),
         assignee: Some(
             card.members
                 .into_iter()
@@ -74,6 +77,7 @@ struct Card {
     short_url: String,
     id_short: Option<i64>,
     list: Option<List>,
+    board: Option<List>,
     #[serde(default)]
     members: Vec<Member>,
 }

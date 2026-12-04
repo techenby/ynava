@@ -54,6 +54,7 @@ pub fn parse_issue(json: &str) -> Result<Ticket, String> {
                 .and_then(|assignee| assignee.display_name),
         ),
         card_number: None,
+        board: None,
         url,
         key: issue.key,
     })

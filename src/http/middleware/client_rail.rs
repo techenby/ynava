@@ -34,7 +34,7 @@ pub async fn share_client_rail(request: Request, next: Next) -> laravel::Result<
         .into_iter()
         .map(|client| RailClient {
             is_current: Some(client.id) == current_client_id,
-            initials: client.initials(),
+            initials: client.rail_initials(),
             id: client.id,
             name: client.name,
         })

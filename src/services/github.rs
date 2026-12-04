@@ -134,16 +134,27 @@ pub async fn open_pull_requests(full_name: &str) -> Result<Vec<OpenPullRequest>,
         .map_err(|error| format!("Couldn't read GitHub's response for {full_name}: {error}"))
 }
 
-/// How a pull request that's no longer open ended, from `gh pr view`.
+/// One pull request as `gh pr view` reports it.
 #[derive(Debug, Clone, Deserialize)]
-pub struct ClosedPullRequest {
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestDetails {
     pub title: String,
     #[serde(default, deserialize_with = "author_login")]
     pub author: Option<String>,
+    #[serde(rename = "headRefName", default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub is_draft: bool,
+    /// "OPEN", "MERGED" or "CLOSED".
     state: String,
 }
 
-impl ClosedPullRequest {
+impl PullRequestDetails {
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.state == "OPEN"
+    }
+
     #[must_use]
     pub fn is_merged(&self) -> bool {
         self.state == "MERGED"
@@ -151,10 +162,7 @@ impl ClosedPullRequest {
 }
 
 /// Look up one pull request in `owner/name`. The error is a message to show the user.
-pub async fn closed_pull_request(
-    full_name: &str,
-    number: i64,
-) -> Result<ClosedPullRequest, String> {
+pub async fn pull_request(full_name: &str, number: i64) -> Result<PullRequestDetails, String> {
     let number = number.to_string();
     let result = cli::command([
         "gh",
@@ -164,7 +172,7 @@ pub async fn closed_pull_request(
         "--repo",
         full_name,
         "--json",
-        "state,title,author",
+        "state,title,author,headRefName,isDraft",
     ])
     .timeout(1.minute())
     .run()

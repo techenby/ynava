@@ -12,8 +12,9 @@ pub struct Ticket {
     pub assignee: Option<String>,
     pub assignee_avatar_url: Option<String>,
     pub url: Option<String>,
-    /// A Trello card's number on its board.
+    /// A Trello card's number on its board, and the board's name.
     pub card_number: Option<i64>,
+    pub board: Option<String>,
 }
 
 /// Which ticket someone asked for: a Jira key like `ABC-123`, or a Trello card link.

@@ -374,3 +374,86 @@ async fn closed_pull_requests_are_asked_about_once(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn each_source_records_how_its_sync_went(app: Application) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    create!(Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    create!(Task::factory() { client: &client, ticket_key: "ABC-123", status: "To Do" }).await?;
+    let _processes = process::fake()
+        .with("gh pr list --repo acme/monorepo *", "[]")
+        .with(
+            "jira issue view ABC-123 --raw",
+            process::result()
+                .error_output("connection refused")
+                .exit_code(1),
+        );
+
+    app.post(route!(syncs::store, &client)?)
+        .await
+        .assert_redirect();
+
+    let client = Client::find_or_fail(client.id).await?;
+    assert!(client.github_synced_at.is_some());
+    assert_eq!(client.github_error, None);
+    assert!(
+        client
+            .jira_error
+            .as_deref()
+            .is_some_and(|error| error.contains("connection refused"))
+    );
+    assert_eq!(client.jira_synced_at, None);
+    assert_eq!(client.syncing_source, None);
+    assert!(client.last_sync_started_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_sync_notes_tasks_that_moved_and_drafts_now_ready(
+    app: Application,
+) -> laravel::Result<()> {
+    let client = Client::factory().create().await?;
+    let repo = create!(Repo {
+        client: &client,
+        full_name: "acme/monorepo"
+    })
+    .await?;
+    let task = create!(Task::factory() { client: &client, ticket_key: "ABC-123", status: "To Do" })
+        .await?;
+    let was_draft = create!(PullRequest {
+        repo: &repo,
+        task: &task,
+        number: 482,
+        is_draft: true
+    })
+    .await?;
+    let in_review = json!({
+        "self": "https://acme.atlassian.net/rest/api/2/issue/10200",
+        "key": "ABC-123",
+        "fields": { "summary": "Attendees can download their badge", "status": { "name": "In Review" }, "assignee": null },
+    })
+    .to_string();
+    let _processes = process::fake()
+        .with("gh pr list --repo acme/monorepo *", GH_PR_LIST)
+        .with("jira issue view ABC-123 --raw", in_review)
+        .with("jira issue view *", process::result().exit_code(1));
+
+    app.post(route!(syncs::store, &client)?)
+        .await
+        .assert_redirect();
+
+    let task = Task::find_or_fail(task.id).await?;
+    assert_eq!(task.change_note.as_deref(), Some("Moved from To do"));
+    assert!(task.changed_at.is_some());
+    let ready = PullRequest::find_or_fail(was_draft.id).await?;
+    assert!(!ready.is_draft);
+    assert_eq!(ready.change_note.as_deref(), Some("was Draft"));
+    assert_eq!(ready.branch.as_deref(), Some("badge-download"));
+
+    Ok(())
+}

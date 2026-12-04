@@ -58,12 +58,27 @@ async fn the_rail_marks_the_client_being_viewed(app: Application) -> laravel::Re
 #[laravel::test]
 async fn client_initials_come_from_the_first_two_words(_app: Application) -> laravel::Result<()> {
     let initials = async |name: &str| -> laravel::Result<String> {
-        Ok(create!(Client { name }).await?.initials())
+        Ok(create!(Client { name }).await?.rail_initials())
     };
 
     assert_eq!(initials("Acme Health").await?, "AH");
     assert_eq!(initials("side projects for fun").await?, "SP");
     assert_eq!(initials("TechEnby").await?, "TE");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn initials_chosen_in_settings_replace_the_made_up_ones(
+    _app: Application,
+) -> laravel::Result<()> {
+    let client = create!(Client {
+        name: "Acme Health",
+        initials: "acm"
+    })
+    .await?;
+
+    assert_eq!(client.rail_initials(), "ACM");
 
     Ok(())
 }

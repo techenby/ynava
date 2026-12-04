@@ -1,6 +1,7 @@
+use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Client, PullRequest, Repo, Signal, Task, TaskStage};
+use crate::models::{Checks, Client, PullRequest, Repo, Signal, Task, TaskSource, TaskStage};
 
 /// What a client's page lists: pull requests that need attention, then tasks grouped by stage, each
 /// with its open pull requests.
@@ -17,6 +18,26 @@ pub struct WorkList {
     pub unlinked: Vec<PullRequestRow>,
     /// Whether the filters left nothing to show.
     pub is_empty: bool,
+    /// The client's open pull requests and unfinished tasks, for the Link PR and Link task pickers.
+    pub open_pull_requests: Vec<PullRequestRow>,
+    pub tasks: Vec<PickableTask>,
+}
+
+/// A task as the Link task picker lists it.
+#[derive(Debug, Serialize)]
+pub struct PickableTask {
+    pub id: i64,
+    pub label: String,
+    pub title: String,
+}
+
+/// What every row needs to know about the client's syncing.
+struct RowContext {
+    /// When the latest sync began: rows it changed are marked.
+    since: Option<Timestamp>,
+    /// "As of 9:42" for tasks from a source the latest sync couldn't reach.
+    jira_as_of: Option<String>,
+    trello_as_of: Option<String>,
 }
 
 /// Which part of the list to show, from the filters above it. "Anyone" and "All" send nothing.
@@ -47,7 +68,14 @@ pub struct TaskRow {
     pub assignee: Option<String>,
     pub assignee_avatar_url: Option<String>,
     pub stage: TaskStage,
+    pub source: TaskSource,
     pub pull_requests: Vec<PullRequestRow>,
+    /// "Moved from In progress", when the latest sync moved it.
+    pub change_note: Option<String>,
+    pub changed_at: Option<Timestamp>,
+    /// "As of 9:42", when its source couldn't be reached.
+    pub as_of: Option<String>,
+    pub refreshed_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +86,11 @@ pub struct PullRequestRow {
     pub title: String,
     pub url: String,
     pub author: Option<String>,
+    pub branch: Option<String>,
+    pub task_label: Option<String>,
+    /// Whether the latest sync changed it.
+    pub is_changed: bool,
+    pub checks_running: bool,
     /// "open", "draft", "merged" or "closed", for its icon.
     pub state: &'static str,
     pub signal: Signal,
@@ -68,6 +101,22 @@ impl WorkList {
     /// loaded.
     #[must_use]
     pub fn new(client: &Client, filters: &Filters) -> Self {
+        let context = RowContext {
+            since: client.last_sync_started_at,
+            jira_as_of: client
+                .jira_error
+                .as_ref()
+                .map(|_| as_of(client.jira_synced_at)),
+            trello_as_of: client
+                .trello_error
+                .as_ref()
+                .map(|_| as_of(client.trello_synced_at)),
+        };
+        let task_of = |pull_request: &PullRequest| {
+            pull_request
+                .task_id
+                .and_then(|id| client.tasks.iter().find(|task| task.id == id))
+        };
         let pull_requests: Vec<(&Repo, &PullRequest)> = client
             .repos
             .iter()
@@ -109,16 +158,17 @@ impl WorkList {
             .filter(|(_, pull_request)| pull_request.task_id.is_none())
             .collect();
 
-        let attention: Vec<PullRequestRow> =
-            if shows_status("attention") && filters.assignee.is_none() {
-                untracked
-                    .iter()
-                    .filter(|(repo, _)| in_repo(repo))
-                    .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+        let attention: Vec<PullRequestRow> = if shows_status("attention")
+            && filters.assignee.is_none()
+        {
+            untracked
+                .iter()
+                .filter(|(repo, _)| in_repo(repo))
+                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None, &context))
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         let groups = TaskStage::SHOWN
             .into_iter()
@@ -140,12 +190,12 @@ impl WorkList {
                             .iter()
                             .filter(|(repo, _)| in_repo(repo))
                             .map(|(repo, pull_request)| {
-                                PullRequestRow::new(repo, pull_request, Some(task))
+                                PullRequestRow::new(repo, pull_request, Some(task), &context)
                             })
                             .collect();
 
                         (filters.repo.is_none() || !rows.is_empty())
-                            .then(|| TaskRow::new(task, rows))
+                            .then(|| TaskRow::new(task, rows, &context))
                     })
                     .collect(),
             })
@@ -157,7 +207,21 @@ impl WorkList {
         Self {
             unlinked: untracked
                 .iter()
-                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None))
+                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None, &context))
+                .collect(),
+            open_pull_requests: open
+                .iter()
+                .map(|(repo, pull_request)| {
+                    PullRequestRow::new(repo, pull_request, task_of(pull_request), &context)
+                })
+                .collect(),
+            tasks: tasks
+                .iter()
+                .map(|task| PickableTask {
+                    id: task.id,
+                    label: task.label(),
+                    title: task.title.clone(),
+                })
                 .collect(),
             attention,
             groups,
@@ -184,8 +248,18 @@ impl TaskStage {
 }
 
 impl TaskRow {
-    fn new(task: &Task, pull_requests: Vec<PullRequestRow>) -> Self {
+    fn new(task: &Task, pull_requests: Vec<PullRequestRow>, context: &RowContext) -> Self {
+        let is_changed = is_since(task.changed_at, context.since);
+
         Self {
+            source: task.source,
+            change_note: task.change_note.clone().filter(|_| is_changed),
+            changed_at: task.changed_at.filter(|_| is_changed),
+            as_of: match task.source {
+                TaskSource::Jira => context.jira_as_of.clone(),
+                TaskSource::Trello => context.trello_as_of.clone(),
+            },
+            refreshed_at: task.updated_at,
             id: task.id,
             label: task.label(),
             title: task.title.clone(),
@@ -199,8 +273,23 @@ impl TaskRow {
 }
 
 impl PullRequestRow {
-    fn new(repo: &Repo, pull_request: &PullRequest, task: Option<&Task>) -> Self {
+    fn new(
+        repo: &Repo,
+        pull_request: &PullRequest,
+        task: Option<&Task>,
+        context: &RowContext,
+    ) -> Self {
         let title = pull_request.title.clone().unwrap_or_default();
+        let is_changed = pull_request.is_open && is_since(pull_request.changed_at, context.since);
+        let mut signal = pull_request.signal();
+        if let (true, Some(note)) = (is_changed, &pull_request.change_note) {
+            let base = if signal.text.is_empty() {
+                "Ready for review".to_owned()
+            } else {
+                signal.text
+            };
+            signal.text = format!("{base} · {note}");
+        }
 
         Self {
             id: pull_request.id,
@@ -217,6 +306,10 @@ impl PullRequestRow {
                 repo.full_name, pull_request.number
             ),
             author: pull_request.author.clone(),
+            branch: pull_request.branch.clone(),
+            task_label: task.map(Task::label),
+            is_changed,
+            checks_running: pull_request.is_open && pull_request.checks == Some(Checks::Pending),
             state: match (
                 pull_request.is_open,
                 pull_request.is_merged,
@@ -227,7 +320,7 @@ impl PullRequestRow {
                 (true, _, true) => "draft",
                 (true, _, false) => "open",
             },
-            signal: pull_request.signal(),
+            signal,
         }
     }
 }
@@ -243,5 +336,22 @@ fn without_key(title: &str, key: &str) -> String {
     match rest {
         Some(rest) if !rest.is_empty() => rest.to_owned(),
         _ => title.to_owned(),
+    }
+}
+
+fn is_since(changed_at: Option<Timestamp>, since: Option<Timestamp>) -> bool {
+    matches!((changed_at, since), (Some(changed_at), Some(since)) if changed_at >= since)
+}
+
+/// "As of 9:42", in the computer's own time zone.
+fn as_of(synced_at: Option<Timestamp>) -> String {
+    match synced_at {
+        Some(synced_at) => format!(
+            "As of {}",
+            synced_at
+                .to_zoned_datetime(laravel::time::tz::TimeZone::system())
+                .strftime("%-I:%M")
+        ),
+        None => "Not synced yet".to_owned(),
     }
 }

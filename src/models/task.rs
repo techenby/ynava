@@ -71,6 +71,11 @@ pub struct Task {
     pub assignee_avatar_url: Option<String>,
     /// A Trello card's number on its board, like 48 for "Trello #48".
     pub card_number: Option<i64>,
+    /// The Trello board a card is on.
+    pub trello_board: Option<String>,
+    /// When a sync last saw it change, and how, like "Moved from In progress".
+    pub changed_at: Option<Timestamp>,
+    pub change_note: Option<String>,
     pub url: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,

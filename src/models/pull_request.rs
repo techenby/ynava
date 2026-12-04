@@ -30,6 +30,10 @@ pub struct PullRequest {
     pub title: Option<String>,
     /// The GitHub login of whoever opened it.
     pub author: Option<String>,
+    pub branch: Option<String>,
+    /// When a sync last saw it change, and how, like "was Draft".
+    pub changed_at: Option<Timestamp>,
+    pub change_note: Option<String>,
     /// Closed and merged pull requests stay under their task, but leave "Needs attention"...
     #[default]
     pub is_open: bool,
