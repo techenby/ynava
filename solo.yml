@@ -1,0 +1,12 @@
+# Visit https://soloterm.com to learn more
+name: ynava
+processes:
+  Desktop app:
+    command: cargo run --bin desktop
+    auto_start: false
+    auto_restart: false
+    restart_when_changed:
+      - src/**/*.rs
+      - resources/views/**/*.html
+      - database/migrations/*.rs
+      - Cargo.toml
