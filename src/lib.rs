@@ -1,5 +1,6 @@
 mod app;
 
+pub mod actions;
 pub mod http;
 pub mod models;
 pub mod routes;

@@ -10,6 +10,7 @@ pub fn routes(route: &mut Router) {
     resource!(clients::repos::{store, destroy}).shallow();
     resource!(clients::tasks::{store, destroy}).shallow();
     resource!(clients::pull_requests::{store, destroy}).shallow();
+    resource!(clients::pull_request_imports::{store});
 
     route.post("/tasks/{task}/sync", task_syncs::store);
 

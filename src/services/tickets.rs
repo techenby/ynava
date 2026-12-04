@@ -42,6 +42,37 @@ impl TicketRef {
         (is_project && is_number).then_some(Self::Jira(key))
     }
 
+    /// Every ticket mentioned in some text, in order: Trello card links, and Jira keys written in
+    /// capitals (`ABC-123`), so words like "pre-1" don't count.
+    #[must_use]
+    pub fn find_in(text: &str) -> Vec<Self> {
+        let mut found: Vec<Self> = Vec::new();
+
+        for word in text.split(|c: char| c.is_whitespace() || "()[]{}<>\"'`,;:!".contains(c)) {
+            let ticket = if word.contains("trello.com/c/") {
+                Self::parse(word)
+            } else {
+                leading_jira_key(word).map(Self::Jira)
+            };
+
+            if let Some(ticket) = ticket
+                && !found.contains(&ticket)
+            {
+                found.push(ticket);
+            }
+        }
+
+        found
+    }
+
+    /// The ticket a pull request's branch starts with, like `abc-123-badge-download`.
+    #[must_use]
+    pub fn in_branch(branch: &str) -> Option<Self> {
+        let name = branch.rsplit('/').next().unwrap_or(branch);
+
+        leading_jira_key(&name.to_uppercase()).map(Self::Jira)
+    }
+
     /// The key a task stores for this ticket.
     #[must_use]
     pub fn key(&self) -> &str {
@@ -58,6 +89,25 @@ impl TicketRef {
             TaskSource::Trello => Self::Trello(task.ticket_key.clone()),
         }
     }
+}
+
+/// `ABC-123` from the start of `ABC-123`, `ABC-123.` or `ABC-123-BADGE-DOWNLOAD`; Jira project keys
+/// are at least two characters...
+fn leading_jira_key(word: &str) -> Option<String> {
+    let (project, rest) = word.split_once('-')?;
+    let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+
+    let is_project = project.len() >= 2
+        && project.starts_with(|c: char| c.is_ascii_uppercase())
+        && project
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    let ends_cleanly = rest[number.len()..]
+        .chars()
+        .next()
+        .is_none_or(|c| !c.is_ascii_alphanumeric());
+
+    (is_project && !number.is_empty() && ends_cleanly).then(|| format!("{project}-{number}"))
 }
 
 /// Fetch the ticket from wherever it lives. The error is a message to show the user.

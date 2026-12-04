@@ -1,8 +1,10 @@
-<span class="chip">
-  <a href="https://github.com/{{ repo.full_name }}/pull/{{ pull_request.number }}">{{ repo.full_name|split("/")|last }} #{{ pull_request.number }}</a>
+<li class="row">
+  <a class="pr-number" href="https://github.com/{{ repo.full_name }}/pull/{{ pull_request.number }}">{{ repo.full_name|split("/")|last }} #{{ pull_request.number }}</a>
+  <span class="grow">{{ pull_request.title or "" }}</span>
+  {% if pull_request.author %}<span class="muted">{{ pull_request.author }}</span>{% endif %}
   <form method="post" action="{{ route("pull_requests::destroy", pull_request) }}">
     {{ csrf_field() }}
     <input type="hidden" name="_method" value="DELETE">
-    <button type="submit" aria-label="Remove pull request #{{ pull_request.number }}">×</button>
+    <button class="remove" type="submit" aria-label="Remove pull request #{{ pull_request.number }}">×</button>
   </form>
-</span>
+</li>

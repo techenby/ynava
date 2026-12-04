@@ -5,7 +5,13 @@
 {% block content %}
 <div class="crumbs"><a href="{{ route("clients::index") }}">← Clients</a></div>
 <div class="header">
-  <h1>{{ client.name }}</h1>
+  <h1 class="grow">{{ client.name }}</h1>
+  {% if client.repos %}
+  <form method="post" action="{{ route("pull_request_imports::store", client) }}">
+    {{ csrf_field() }}
+    <button class="primary" type="submit" title="Pull every open PR from this client's repos">Pull open PRs</button>
+  </form>
+  {% endif %}
   <form method="post" action="{{ route("clients::destroy", client) }}">
     {{ csrf_field() }}
     <input type="hidden" name="_method" value="DELETE">
@@ -62,11 +68,11 @@
       </form>
     </div>
     {% if task.pull_requests %}
-    <div class="chips">
+    <ul class="prs">
       {% for pull_request in task.pull_requests %}
         {% with repo = pull_request.repo %}{% include "ynava::partials.pull-request" %}{% endwith %}
       {% endfor %}
-    </div>
+    </ul>
     {% endif %}
   </li>
   {% else %}
@@ -78,11 +84,11 @@
 <ul class="list">
   <li>
     {% if has_untracked_pull_requests %}
-    <div class="chips" style="margin-top:0">
+    <ul class="prs" style="margin-top:0">
       {% for repo in client.repos %}
         {% for pull_request in repo.pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
       {% endfor %}
-    </div>
+    </ul>
     {% else %}
     <span class="muted">DX pull requests without a ticket show up here.</span>
     {% endif %}

@@ -1,37 +1,25 @@
-use std::io;
-
 use laravel::prelude::*;
-use laravel::process::{Process, ProcessTimedOut};
 use serde::Deserialize;
 
 use crate::models::TaskSource;
+use crate::services::cli;
 use crate::services::tickets::Ticket;
 
 /// Look up a ticket through the `jira` CLI (ankitpokhrel/jira-cli), reusing its login on this Mac.
 ///
 /// The error is a message to show the user.
 pub async fn find(key: &str) -> Result<Ticket, String> {
-    // Apps opened from Finder get a minimal PATH, so Homebrew's folders are added...
-    let path = format!(
-        "/opt/homebrew/bin:/usr/local/bin:{}",
-        std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned())
-    );
-
-    let result = Process::new(["jira", "issue", "view", key, "--raw"])
-        .env("PATH", path)
+    let result = cli::command(["jira", "issue", "view", key, "--raw"])
         .timeout(30.seconds())
         .run()
         .await
-        .map_err(|error| describe_failure(&error))?;
+        .map_err(|error| cli::describe_failure("jira", "brew install jira-cli", &error))?;
 
     if result.failed() {
-        let details = result.error_output();
-        let details = if details.trim().is_empty() {
-            result.output()
-        } else {
-            details
-        };
-        return Err(format!("Jira couldn't load {key}: {}", details.trim()));
+        return Err(format!(
+            "Jira couldn't load {key}: {}",
+            cli::failure_details(&result)
+        ));
     }
 
     parse_issue(&result.output())
@@ -62,20 +50,6 @@ pub fn parse_issue(json: &str) -> Result<Ticket, String> {
         url,
         key: issue.key,
     })
-}
-
-fn describe_failure(error: &laravel::Error) -> String {
-    if error.downcast_ref::<ProcessTimedOut>().is_some() {
-        return "Jira didn't answer within 30 seconds.".to_owned();
-    }
-
-    if let Some(io) = error.downcast_ref::<io::Error>()
-        && io.kind() == io::ErrorKind::NotFound
-    {
-        return "The jira CLI isn't installed. Install it with `brew install jira-cli`.".to_owned();
-    }
-
-    format!("Couldn't run the jira CLI: {error}")
 }
 
 /// Jira sends an empty `displayName` for an unassigned ticket rather than leaving it out...

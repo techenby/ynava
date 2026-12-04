@@ -9,6 +9,9 @@ pub struct PullRequest {
     pub repo_id: i64,
     pub task_id: Option<i64>,
     pub number: i64,
+    pub title: Option<String>,
+    /// The GitHub login of whoever opened it.
+    pub author: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 
