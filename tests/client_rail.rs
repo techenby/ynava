@@ -5,33 +5,33 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn every_page_has_a_rail_tile_for_each_client(app: Application) -> laravel::Result<()> {
-    let acme = create!(Client {
+    create!(Client {
         name: "Acme Health"
     })
     .await?;
-    let side_projects = create!(Client {
+    create!(Client {
         name: "Side projects"
     })
     .await?;
 
     app.get(route!(settings::show)?)
         .await
-        .assert_ok()
-        .assert_see(&format!(
-            r#"href="{}" title="Acme Health">AH<"#,
-            route!(clients::show, &acme)?
-        ))
-        .assert_see(&format!(
-            r#"href="{}" title="Side projects">SP<"#,
-            route!(clients::show, &side_projects)?
-        ));
+        .assert_inertia()
+        .has_count("rail.clients", 2)
+        .first("rail.clients", |tile| {
+            tile.equals("name", "Acme Health")
+                .equals("initials", "AH")
+                .etc()
+        })
+        .equals("rail.clients.1.initials", "SP")
+        .equals("rail.is_settings", true);
 
     Ok(())
 }
 
 #[laravel::test]
 async fn the_rail_marks_the_client_being_viewed(app: Application) -> laravel::Result<()> {
-    let acme = create!(Client {
+    create!(Client {
         name: "Acme Health"
     })
     .await?;
@@ -42,15 +42,11 @@ async fn the_rail_marks_the_client_being_viewed(app: Application) -> laravel::Re
 
     app.get(route!(clients::show, &northwind)?)
         .await
-        .assert_ok()
-        .assert_see(&format!(
-            r#"href="{}" title="Northwind Studio" aria-current="page">NS<"#,
-            route!(clients::show, &northwind)?
-        ))
-        .assert_see(&format!(
-            r#"href="{}" title="Acme Health">AH<"#,
-            route!(clients::show, &acme)?
-        ));
+        .assert_inertia()
+        .equals("rail.clients.0.is_current", false)
+        .equals("rail.clients.1.name", "Northwind Studio")
+        .equals("rail.clients.1.is_current", true)
+        .equals("rail.is_home", false);
 
     Ok(())
 }

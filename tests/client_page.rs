@@ -20,17 +20,18 @@ async fn tasks_are_grouped_by_stage_and_done_tasks_are_hidden(
 
     app.get(route!(clients::show, &client)?)
         .await
-        .assert_ok()
-        .assert_see("3 tasks · 0 open PRs")
-        .assert_see_in_order(&[
-            "In review",
-            "Waiting on review",
-            "In progress",
-            "Being built",
-            "To do",
-            "Not started",
-        ])
-        .assert_dont_see("Already shipped");
+        .assert_inertia()
+        .component("Clients/Show")
+        .equals("work.task_count", 3)
+        .equals("work.open_pull_request_count", 0)
+        .equals("work.groups.0.label", "In review")
+        .equals("work.groups.0.tasks.0.title", "Waiting on review")
+        .equals("work.groups.1.label", "In progress")
+        .equals("work.groups.1.tasks.0.title", "Being built")
+        .equals("work.groups.2.label", "To do")
+        .equals("work.groups.2.tasks.0.title", "Not started")
+        .has_count("work.groups", 3)
+        .has_count("work.groups.2.tasks", 1);
 
     Ok(())
 }
@@ -67,20 +68,26 @@ async fn pull_requests_show_their_review_state_under_their_task(
 
     app.get(route!(clients::show, &client)?)
         .await
-        .assert_ok()
-        .assert_see("1 task · 2 open PRs · <span class=\"attn\">1 needs attention</span>")
-        .assert_see_in_order(&[
-            "Needs attention",
-            "patient-portal #1490",
-            "No task linked · checks failing",
-        ])
-        .assert_see_in_order(&[
-            "AH-214",
-            "patient-portal #1482",
-            "Reschedule link in reminder emails",
-            "2 approvals · checks passing",
-        ])
-        .assert_dont_see("AH-214: Reschedule");
+        .assert_inertia()
+        .equals("work.task_count", 1)
+        .equals("work.open_pull_request_count", 2)
+        .equals("work.attention_count", 1)
+        .first("work.attention", |pull_request| {
+            pull_request
+                .equals("repo_name", "patient-portal")
+                .equals("number", 1490)
+                .equals("signal.text", "No task linked · checks failing")
+                .equals("signal.is_bad", true)
+                .etc()
+        })
+        .first("work.groups.0.tasks.0.pull_requests", |pull_request| {
+            pull_request
+                .equals("number", 1482)
+                .equals("title", "Reschedule link in reminder emails")
+                .equals("signal.text", "2 approvals · checks passing")
+                .equals("url", "https://github.com/acme/patient-portal/pull/1482")
+                .etc()
+        });
 
     Ok(())
 }
@@ -142,18 +149,24 @@ async fn the_filters_narrow_the_list(app: Application) -> laravel::Result<()> {
 
     app.get(format!("{show}?assignee=Priya+Natarajan"))
         .await
-        .assert_see("Reschedule emails")
-        .assert_dont_see("Billing coverage")
-        .assert_dont_see("Untracked monorepo change");
+        .assert_inertia()
+        .equals("filters.assignee", "Priya Natarajan")
+        .has_count("work.attention", 0)
+        .equals("work.groups.0.tasks.0.title", "Reschedule emails")
+        .has_count("work.groups.1.tasks", 0);
     app.get(format!("{show}?status=in_progress"))
         .await
-        .assert_see("Billing coverage")
-        .assert_dont_see("Reschedule emails");
+        .assert_inertia()
+        .has_count("work.groups", 1)
+        .equals("work.groups.0.tasks.0.title", "Billing coverage");
     app.get(format!("{show}?repo={}", portal.id))
         .await
-        .assert_see("Portal change")
-        .assert_dont_see("Billing coverage")
-        .assert_dont_see("Untracked monorepo change");
+        .assert_inertia()
+        .has_count("work.attention", 0)
+        .first("work.groups.0.tasks.0.pull_requests", |pull_request| {
+            pull_request.equals("title", "Portal change").etc()
+        })
+        .has_count("work.groups.1.tasks", 0);
 
     Ok(())
 }
@@ -169,10 +182,14 @@ async fn client_settings_has_the_repos_and_deleting(app: Application) -> laravel
 
     app.get(route!(clients::edit, &client)?)
         .await
-        .assert_ok()
-        .assert_see("design-system")
-        .assert_see("Add a pull request")
-        .assert_see(&format!("Delete {}", client.name));
+        .assert_inertia()
+        .component("Clients/Edit")
+        .equals("client.name", client.name.as_str())
+        .first("repos", |repo| {
+            repo.equals("name", "design-system")
+                .equals("full_name", "acme/design-system")
+                .etc()
+        });
 
     Ok(())
 }
@@ -290,17 +307,19 @@ async fn merged_pull_requests_stay_under_a_task_that_isnt_done(
 
     app.get(route!(clients::show, &client)?)
         .await
-        .assert_ok()
-        .assert_see("1 task · 0 open PRs")
-        .assert_see_in_order(&[
-            "In review",
-            "ABC-69",
-            "monorepo #339",
-            "Add the overview report",
-            "Merged",
-        ])
-        .assert_dont_see("No PR yet")
-        .assert_dont_see(r#"Needs attention <span class="count">"#);
+        .assert_inertia()
+        .equals("work.task_count", 1)
+        .equals("work.open_pull_request_count", 0)
+        .has_count("work.attention", 0)
+        .equals("work.groups.0.label", "In review")
+        .first("work.groups.0.tasks.0.pull_requests", |pull_request| {
+            pull_request
+                .equals("number", 339)
+                .equals("title", "Add the overview report")
+                .equals("state", "merged")
+                .equals("signal.text", "Merged")
+                .etc()
+        });
 
     Ok(())
 }

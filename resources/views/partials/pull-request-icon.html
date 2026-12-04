@@ -1,4 +1,0 @@
-{% if pull_request.state == "merged" %}{% include "ynava::icons.git-merge" %}
-{%- elif pull_request.state == "closed" %}{% include "ynava::icons.git-pull-request-closed" %}
-{%- elif pull_request.state == "draft" %}{% include "ynava::icons.git-pull-request-draft" %}
-{%- else %}{% include "ynava::icons.git-pull-request" %}{% endif %}

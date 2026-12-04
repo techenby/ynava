@@ -2,3 +2,9 @@
 /gen/schemas
 .DS_Store
 .env
+
+# Node and Vite
+/node_modules
+/.vite
+/public/build
+/public/hot

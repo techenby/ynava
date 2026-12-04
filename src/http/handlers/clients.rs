@@ -3,10 +3,11 @@ pub mod repos;
 pub mod syncs;
 pub mod tasks;
 
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::view::View;
 use laravel_rust_tauri::Tauri;
+use serde::Serialize;
 
 use crate::actions::sync_client;
 use crate::models::{Client, PullRequest, Repo, Task, TaskSource};
@@ -20,7 +21,7 @@ pub struct NewClient {
     name: String,
 }
 
-pub async fn index() -> laravel::Result<View> {
+pub async fn index() -> laravel::Result<Page> {
     let clients = Client::query()
         .with_count(Client::repos)
         .with_count(Client::tasks)
@@ -28,7 +29,7 @@ pub async fn index() -> laravel::Result<View> {
         .get()
         .await?;
 
-    Ok(view("ynava::clients.index", data! { clients }))
+    Ok(inertia::render("Clients/Index", props! { clients }))
 }
 
 pub async fn store(Valid(input): Valid<NewClient>) -> laravel::Result<Redirect> {
@@ -37,7 +38,7 @@ pub async fn store(Valid(input): Valid<NewClient>) -> laravel::Result<Redirect> 
     Ok(redirect!(show, &client))
 }
 
-pub async fn show(mut client: Client, Query(filters): Query<Filters>) -> laravel::Result<View> {
+pub async fn show(mut client: Client, Query(filters): Query<Filters>) -> laravel::Result<Page> {
     if client.needs_sync() {
         start_sync(&mut client).await?;
     }
@@ -68,14 +69,18 @@ pub async fn show(mut client: Client, Query(filters): Query<Filters>) -> laravel
         .find(|task| task.source == TaskSource::Jira)
         .map_or_else(|| "ABC-123".to_owned(), |task| task.ticket_key.clone());
 
-    Ok(view(
-        "ynava::clients.show",
-        data! { client, work, filters, is_syncing, sources, example_key },
+    let repos = repo_summaries(&client);
+    let synced_ago = client.synced_at.map(|synced_at| synced_at.for_humans());
+    let client = client.without_relations();
+
+    Ok(inertia::render(
+        "Clients/Show",
+        props! { client, repos, work, filters, is_syncing, sources, synced_ago, example_key },
     ))
 }
 
 /// The client's settings: its repos, adding a pull request by hand, and deleting it.
-pub async fn edit(mut client: Client) -> laravel::Result<View> {
+pub async fn edit(mut client: Client) -> laravel::Result<Page> {
     client
         .load((
             Client::repos.query(|repos| repos.order_by(Repo::full_name.asc())),
@@ -83,7 +88,21 @@ pub async fn edit(mut client: Client) -> laravel::Result<View> {
         ))
         .await?;
 
-    Ok(view("ynava::clients.edit", data! { client }))
+    let repos = repo_summaries(&client);
+    let tasks: Vec<TaskSummary> = client
+        .tasks
+        .iter()
+        .map(|task| TaskSummary {
+            id: task.id,
+            label: task.label(),
+        })
+        .collect();
+    let client = client.without_relations();
+
+    Ok(inertia::render(
+        "Clients/Edit",
+        props! { client, repos, tasks },
+    ))
 }
 
 pub async fn destroy(client: Client, tauri: Inject<Tauri>) -> laravel::Result<Redirect> {
@@ -139,4 +158,35 @@ fn sources(client: &Client) -> String {
         [only] => (*only).to_owned(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
+}
+
+/// A repo as the client's pages show it: "monorepo" for "acme/monorepo".
+#[derive(Serialize)]
+struct RepoSummary {
+    id: i64,
+    full_name: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct TaskSummary {
+    id: i64,
+    label: String,
+}
+
+fn repo_summaries(client: &Client) -> Vec<RepoSummary> {
+    client
+        .repos
+        .iter()
+        .map(|repo| RepoSummary {
+            id: repo.id,
+            name: repo
+                .full_name
+                .rsplit('/')
+                .next()
+                .unwrap_or(&repo.full_name)
+                .to_owned(),
+            full_name: repo.full_name.clone(),
+        })
+        .collect()
 }

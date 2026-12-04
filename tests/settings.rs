@@ -46,15 +46,16 @@ async fn the_settings_page_says_whether_trello_is_connected(
 ) -> laravel::Result<()> {
     app.get(route!(settings::show)?)
         .await
-        .assert_ok()
-        .assert_see("Power-Up");
+        .assert_inertia()
+        .component("Settings/Show")
+        .equals("is_trello_connected", false);
 
     TrelloAccount::factory().create().await?;
 
     app.get(route!(settings::show)?)
         .await
-        .assert_ok()
-        .assert_see("Connected.");
+        .assert_inertia()
+        .equals("is_trello_connected", true);
 
     Ok(())
 }

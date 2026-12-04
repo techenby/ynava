@@ -1,3 +1,3 @@
-mod client_rail;
+mod handle_inertia_requests;
 
-pub use client_rail::share_client_rail;
+pub use handle_inertia_requests::HandleInertiaRequests;

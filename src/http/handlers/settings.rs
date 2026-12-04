@@ -1,6 +1,6 @@
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::view::View;
 
 use crate::models::TrelloAccount;
 
@@ -13,10 +13,13 @@ pub struct TrelloCredentials {
     token: String,
 }
 
-pub async fn show() -> laravel::Result<View> {
+pub async fn show() -> laravel::Result<Page> {
     let is_trello_connected = TrelloAccount::query().exists().await?;
 
-    Ok(view("ynava::settings.show", data! { is_trello_connected }))
+    Ok(inertia::render(
+        "Settings/Show",
+        props! { is_trello_connected },
+    ))
 }
 
 pub async fn update(

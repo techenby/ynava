@@ -34,15 +34,21 @@ async fn pull_requests_show_under_their_task_or_as_needing_attention(
 
     app.get(route!(clients::show, &client)?)
         .await
-        .assert_ok()
-        .assert_see("https://github.com/acme/monorepo/pull/482")
-        .assert_see_in_order(&[
-            "Needs attention",
-            "monorepo #17",
-            "No task linked",
-            task.ticket_key.as_str(),
-            "monorepo #482",
-        ]);
+        .assert_inertia()
+        .first("work.attention", |pull_request| {
+            pull_request
+                .equals("number", 17)
+                .equals("signal.text", "No task linked")
+                .etc()
+        })
+        .equals("work.groups.2.label", "To do")
+        .equals("work.groups.2.tasks.0.label", task.ticket_key.as_str())
+        .first("work.groups.2.tasks.0.pull_requests", |pull_request| {
+            pull_request
+                .equals("number", 482)
+                .equals("url", "https://github.com/acme/monorepo/pull/482")
+                .etc()
+        });
 
     Ok(())
 }

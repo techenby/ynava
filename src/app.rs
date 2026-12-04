@@ -1,10 +1,10 @@
-use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
+use laravel::{Application, inertia};
 use laravel_rust_tauri::TauriServiceProvider;
 
 use crate::actions::sync_stale_clients;
-use crate::http::middleware::share_client_rail;
+use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 
 /// The application shared by web mode, desktop mode and tests.
@@ -19,7 +19,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
-                web.append(share_client_rail);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
         .with_ticks(|ticks, _| {

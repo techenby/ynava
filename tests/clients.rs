@@ -16,9 +16,15 @@ async fn clients_are_listed_with_their_repo_and_task_counts(
 
     app.get(route!(clients::index)?)
         .await
-        .assert_ok()
-        .assert_see(&client.name)
-        .assert_see("2 repos · 0 tasks");
+        .assert_inertia()
+        .component("Clients/Index")
+        .first("clients", |listed| {
+            listed
+                .equals("name", client.name.as_str())
+                .equals("repos_count", 2)
+                .equals("tasks_count", 0)
+                .etc()
+        });
 
     Ok(())
 }
