@@ -1,0 +1,7 @@
+<span class="chip">
+  <a href="{{ pr.url }}">{{ pr.repo_name }} #{{ pr.number }}</a>
+  <form method="post" action="/pull-requests/{{ pr.id }}/delete">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+    <button type="submit" aria-label="Remove pull request #{{ pr.number }}">×</button>
+  </form>
+</span>

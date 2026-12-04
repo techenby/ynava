@@ -1,0 +1,102 @@
+{% extends "ynava::layout" %}
+
+{% block title %}{{ client_name }} · ynava{% endblock %}
+
+{% block content %}
+<div class="crumbs"><a href="/">← Clients</a></div>
+<div class="header">
+  <h1>{{ client_name }}</h1>
+  <form method="post" action="/clients/{{ id }}/delete">
+    <input type="hidden" name="_token" value="{{ csrf_token }}">
+    <button class="quiet danger" type="submit">Delete client</button>
+  </form>
+</div>
+
+{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<h2>Repos</h2>
+{% if repos %}
+<div class="repos">
+  {% for repo in repos %}
+  <span class="chip">
+    <a href="{{ repo.url }}" title="{{ repo.full_name }}">{{ repo.name }}</a>
+    <form method="post" action="/repos/{{ repo.id }}/delete">
+      <input type="hidden" name="_token" value="{{ csrf_token }}">
+      <button type="submit" aria-label="Remove {{ repo.full_name }}">×</button>
+    </form>
+  </span>
+  {% endfor %}
+</div>
+{% endif %}
+<form class="add" method="post" action="/clients/{{ id }}/repos">
+  <input type="hidden" name="_token" value="{{ csrf_token }}">
+  <input class="grow" name="full_name" placeholder="owner/repo or GitHub link" autocomplete="off" required>
+  <button class="primary" type="submit">Add repo</button>
+</form>
+
+<h2>Tasks</h2>
+<form class="add" method="post" action="/clients/{{ id }}/tasks">
+  <input type="hidden" name="_token" value="{{ csrf_token }}">
+  <input class="grow" name="ticket_key" placeholder="Ticket number (ABC-123) or Jira link" autocomplete="off" required>
+  <button class="primary" type="submit">Add from Jira</button>
+</form>
+<ul class="list">
+  {% for task in tasks %}
+  <li>
+    <div class="row">
+      {% if task.url %}<a class="key" href="{{ task.url }}">{{ task.ticket_key }}</a>{% else %}<span class="key">{{ task.ticket_key }}</span>{% endif %}
+      <span class="grow">{{ task.title }}</span>
+      {% if task.assignee %}<span class="muted">{{ task.assignee }}</span>{% endif %}
+      {% if task.status %}<span class="badge">{{ task.status }}</span>{% endif %}
+      <form method="post" action="/tasks/{{ task.id }}/refresh">
+        <input type="hidden" name="_token" value="{{ csrf_token }}">
+        <button class="quiet" type="submit" title="Pull the latest from Jira">Refresh</button>
+      </form>
+      <form method="post" action="/tasks/{{ task.id }}/delete">
+        <input type="hidden" name="_token" value="{{ csrf_token }}">
+        <button class="quiet danger" type="submit">Remove</button>
+      </form>
+    </div>
+    {% if task.pull_requests %}
+    <div class="chips">
+      {% for pr in task.pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
+    </div>
+    {% endif %}
+  </li>
+  {% else %}
+  <li class="empty">No tasks yet. Add one by its Jira ticket number.</li>
+  {% endfor %}
+</ul>
+
+<h2>No ticket</h2>
+<ul class="list">
+  <li>
+    {% if dx_pull_requests %}
+    <div class="chips" style="margin-top:0">
+      {% for pr in dx_pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
+    </div>
+    {% else %}
+    <span class="muted">DX pull requests without a ticket show up here.</span>
+    {% endif %}
+  </li>
+</ul>
+
+<h2>Add a pull request</h2>
+{% if repos %}
+<form class="add" method="post" action="/clients/{{ id }}/pull-requests">
+  <input type="hidden" name="_token" value="{{ csrf_token }}">
+  <select name="repo_id" required>
+    {% for repo in repos %}<option value="{{ repo.id }}">{{ repo.name }}</option>{% endfor %}
+  </select>
+  <input class="number" name="number" placeholder="PR #" inputmode="numeric" autocomplete="off" required>
+  <select name="task_id">
+    <option value="">No ticket</option>
+    {% for task in tasks %}<option value="{{ task.id }}">{{ task.ticket_key }}</option>{% endfor %}
+  </select>
+  <button class="primary" type="submit">Add PR</button>
+</form>
+{% else %}
+<p class="muted">Add a repo first.</p>
+{% endif %}
+{% endblock %}
