@@ -10,6 +10,17 @@ publish = false
 [lib]
 name = "app"
 
+# The web server, `cargo run --bin ynava`. The desktop app doesn't need it, and the Tauri bundle
+# leaves out binaries whose required features `cargo tauri build` isn't given...
+[[bin]]
+name = "ynava"
+path = "src/main.rs"
+required-features = ["web-server"]
+
+[features]
+default = ["web-server"]
+web-server = []
+
 [dependencies]
 # laravel-rust-tauri 0.1.1 requires laravel-rust ^0.1.4, so Laravel Rust 0.2 can't be used yet.
 laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite", "inertia", "minijinja"] }
