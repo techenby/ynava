@@ -1,66 +1,70 @@
 {% extends "ynava::layout" %}
 
-{% block title %}{{ client_name }} · ynava{% endblock %}
+{% block title %}{{ client.name }} · ynava{% endblock %}
 
 {% block content %}
-<div class="crumbs"><a href="/">← Clients</a></div>
+<div class="crumbs"><a href="{{ route("clients::index") }}">← Clients</a></div>
 <div class="header">
-  <h1>{{ client_name }}</h1>
-  <form method="post" action="/clients/{{ id }}/delete">
-    <input type="hidden" name="_token" value="{{ csrf_token }}">
+  <h1>{{ client.name }}</h1>
+  <form method="post" action="{{ route("clients::destroy", client) }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="_method" value="DELETE">
     <button class="quiet danger" type="submit">Delete client</button>
   </form>
 </div>
 
-{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
-{% if error %}<div class="error">{{ error }}</div>{% endif %}
-
 <h2>Repos</h2>
-{% if repos %}
+{% if client.repos %}
 <div class="repos">
-  {% for repo in repos %}
+  {% for repo in client.repos %}
   <span class="chip">
-    <a href="{{ repo.url }}" title="{{ repo.full_name }}">{{ repo.name }}</a>
-    <form method="post" action="/repos/{{ repo.id }}/delete">
-      <input type="hidden" name="_token" value="{{ csrf_token }}">
+    <a href="https://github.com/{{ repo.full_name }}" title="{{ repo.full_name }}">{{ repo.full_name|split("/")|last }}</a>
+    <form method="post" action="{{ route("repos::destroy", repo) }}">
+      {{ csrf_field() }}
+      <input type="hidden" name="_method" value="DELETE">
       <button type="submit" aria-label="Remove {{ repo.full_name }}">×</button>
     </form>
   </span>
   {% endfor %}
 </div>
 {% endif %}
-<form class="add" method="post" action="/clients/{{ id }}/repos">
-  <input type="hidden" name="_token" value="{{ csrf_token }}">
-  <input class="grow" name="full_name" placeholder="owner/repo or GitHub link" autocomplete="off" required>
+<form class="add" method="post" action="{{ route("repos::store", client) }}">
+  {{ csrf_field() }}
+  <input class="grow" name="full_name" value="{{ old("full_name", "") }}" placeholder="owner/repo, e.g. acme/monorepo" autocomplete="off" required>
   <button class="primary" type="submit">Add repo</button>
+  {% if error("full_name", form="repo") %}<p class="field-error">{{ error("full_name", form="repo") }}</p>{% endif %}
 </form>
 
 <h2>Tasks</h2>
-<form class="add" method="post" action="/clients/{{ id }}/tasks">
-  <input type="hidden" name="_token" value="{{ csrf_token }}">
-  <input class="grow" name="ticket_key" placeholder="Ticket number (ABC-123) or Jira link" autocomplete="off" required>
+<form class="add" method="post" action="{{ route("tasks::store", client) }}">
+  {{ csrf_field() }}
+  <input class="grow" name="ticket_key" value="{{ old("ticket_key", "") }}" placeholder="Ticket number, e.g. ABC-123" autocomplete="off" required>
   <button class="primary" type="submit">Add from Jira</button>
+  {% if error("ticket_key", form="task") %}<p class="field-error">{{ error("ticket_key", form="task") }}</p>{% endif %}
 </form>
 <ul class="list">
-  {% for task in tasks %}
+  {% for task in client.tasks %}
   <li>
     <div class="row">
       {% if task.url %}<a class="key" href="{{ task.url }}">{{ task.ticket_key }}</a>{% else %}<span class="key">{{ task.ticket_key }}</span>{% endif %}
       <span class="grow">{{ task.title }}</span>
       {% if task.assignee %}<span class="muted">{{ task.assignee }}</span>{% endif %}
       {% if task.status %}<span class="badge">{{ task.status }}</span>{% endif %}
-      <form method="post" action="/tasks/{{ task.id }}/refresh">
-        <input type="hidden" name="_token" value="{{ csrf_token }}">
+      <form method="post" action="{{ route("task_syncs::store", task) }}">
+        {{ csrf_field() }}
         <button class="quiet" type="submit" title="Pull the latest from Jira">Refresh</button>
       </form>
-      <form method="post" action="/tasks/{{ task.id }}/delete">
-        <input type="hidden" name="_token" value="{{ csrf_token }}">
+      <form method="post" action="{{ route("tasks::destroy", task) }}">
+        {{ csrf_field() }}
+        <input type="hidden" name="_method" value="DELETE">
         <button class="quiet danger" type="submit">Remove</button>
       </form>
     </div>
     {% if task.pull_requests %}
     <div class="chips">
-      {% for pr in task.pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
+      {% for pull_request in task.pull_requests %}
+        {% with repo = pull_request.repo %}{% include "ynava::partials.pull-request" %}{% endwith %}
+      {% endfor %}
     </div>
     {% endif %}
   </li>
@@ -72,9 +76,11 @@
 <h2>No ticket</h2>
 <ul class="list">
   <li>
-    {% if dx_pull_requests %}
+    {% if has_untracked_pull_requests %}
     <div class="chips" style="margin-top:0">
-      {% for pr in dx_pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
+      {% for repo in client.repos %}
+        {% for pull_request in repo.pull_requests %}{% include "ynava::partials.pull-request" %}{% endfor %}
+      {% endfor %}
     </div>
     {% else %}
     <span class="muted">DX pull requests without a ticket show up here.</span>
@@ -83,18 +89,21 @@
 </ul>
 
 <h2>Add a pull request</h2>
-{% if repos %}
-<form class="add" method="post" action="/clients/{{ id }}/pull-requests">
-  <input type="hidden" name="_token" value="{{ csrf_token }}">
+{% if client.repos %}
+<form class="add" method="post" action="{{ route("pull_requests::store", client) }}">
+  {{ csrf_field() }}
   <select name="repo_id" required>
-    {% for repo in repos %}<option value="{{ repo.id }}">{{ repo.name }}</option>{% endfor %}
+    {% for repo in client.repos %}<option value="{{ repo.id }}" {% if old("repo_id", "") == repo.id|string %}selected{% endif %}>{{ repo.full_name|split("/")|last }}</option>{% endfor %}
   </select>
-  <input class="number" name="number" placeholder="PR #" inputmode="numeric" autocomplete="off" required>
+  <input class="number" name="number" value="{{ old("number", "") }}" placeholder="PR #" inputmode="numeric" autocomplete="off" required>
   <select name="task_id">
     <option value="">No ticket</option>
-    {% for task in tasks %}<option value="{{ task.id }}">{{ task.ticket_key }}</option>{% endfor %}
+    {% for task in client.tasks %}<option value="{{ task.id }}" {% if old("task_id", "") == task.id|string %}selected{% endif %}>{{ task.ticket_key }}</option>{% endfor %}
   </select>
   <button class="primary" type="submit">Add PR</button>
+  {% for field in ["repo_id", "number", "task_id"] %}
+    {% if error(field, form="pull_request") %}<p class="field-error">{{ error(field, form="pull_request") }}</p>{% endif %}
+  {% endfor %}
 </form>
 {% else %}
 <p class="muted">Add a repo first.</p>

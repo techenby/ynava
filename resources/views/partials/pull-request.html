@@ -1,7 +1,8 @@
 <span class="chip">
-  <a href="{{ pr.url }}">{{ pr.repo_name }} #{{ pr.number }}</a>
-  <form method="post" action="/pull-requests/{{ pr.id }}/delete">
-    <input type="hidden" name="_token" value="{{ csrf_token }}">
-    <button type="submit" aria-label="Remove pull request #{{ pr.number }}">×</button>
+  <a href="https://github.com/{{ repo.full_name }}/pull/{{ pull_request.number }}">{{ repo.full_name|split("/")|last }} #{{ pull_request.number }}</a>
+  <form method="post" action="{{ route("pull_requests::destroy", pull_request) }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="_method" value="DELETE">
+    <button type="submit" aria-label="Remove pull request #{{ pull_request.number }}">×</button>
   </form>
 </span>

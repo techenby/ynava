@@ -22,8 +22,9 @@
     .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
     .crumbs a { text-decoration: none; }
     .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .flash, .error { border: 1px solid var(--line); border-left: 3px solid #16a34a; background: var(--panel); border-radius: 8px; padding: 8px 12px; margin: 14px 0; }
-    .error { border-left-color: var(--accent); }
+    .flash, .alert { border: 1px solid var(--line); border-left: 3px solid #16a34a; background: var(--panel); border-radius: 8px; padding: 8px 12px; margin: 14px 0; }
+    .alert { border-left-color: var(--accent); }
+    .field-error { flex-basis: 100%; color: var(--accent); font-size: 13px; margin: -4px 0 0; }
     form { margin: 0; }
     form.add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     input, select { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
@@ -54,6 +55,9 @@
 </head>
 <body>
 <main>
+  {% if session("status") %}<div class="flash">{{ session("status") }}</div>{% endif %}
+  {% if session("error") %}<div class="alert">{{ session("error") }}</div>{% endif %}
+
   {% block content %}{% endblock %}
 </main>
 </body>

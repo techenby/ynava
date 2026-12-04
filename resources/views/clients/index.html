@@ -3,22 +3,20 @@
 {% block content %}
 <div class="header"><h1>Clients</h1></div>
 
-{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
-{% if error %}<div class="error">{{ error }}</div>{% endif %}
-
 <h2>Add a client</h2>
-<form class="add" method="post" action="/clients">
-  <input type="hidden" name="_token" value="{{ csrf_token }}">
-  <input class="grow" name="name" placeholder="Client name, e.g. Acme" autocomplete="off" required>
+<form class="add" method="post" action="{{ route("clients::store") }}">
+  {{ csrf_field() }}
+  <input class="grow" name="name" value="{{ old("name", "") }}" placeholder="Client name" autocomplete="off" required>
   <button class="primary" type="submit">Add client</button>
+  {% if error("name", form="client") %}<p class="field-error">{{ error("name", form="client") }}</p>{% endif %}
 </form>
 
 <h2>All clients</h2>
 <ul class="list">
   {% for client in clients %}
   <li class="row">
-    <a class="key grow" href="/clients/{{ client.id }}">{{ client.name }}</a>
-    <span class="muted">{{ client.repo_count }} repo{% if client.repo_count != 1 %}s{% endif %} · {{ client.task_count }} task{% if client.task_count != 1 %}s{% endif %}</span>
+    <a class="key grow" href="{{ route("clients::show", client) }}">{{ client.name }}</a>
+    <span class="muted">{{ client.repos_count }} repo{% if client.repos_count != 1 %}s{% endif %} · {{ client.tasks_count }} task{% if client.tasks_count != 1 %}s{% endif %}</span>
   </li>
   {% else %}
   <li class="empty">No clients yet.</li>

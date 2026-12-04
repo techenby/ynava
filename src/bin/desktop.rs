@@ -12,7 +12,7 @@ fn main() {
             .quit("quit", "Quit ynava")
     });
 
-    Desktop::new(ynava::configure)
+    Desktop::new(app::configure)
         .title("ynava")
         .size(1000.0, 760.0)
         .min_size(640.0, 480.0)
