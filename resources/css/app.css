@@ -566,28 +566,29 @@ button {
     white-space: nowrap;
 }
 
-/* Client tabs */
-#client-tabs {
-    display: flex;
-    gap: 24px;
-    margin-top: 16px;
-    border-bottom: 1px solid var(--line);
-}
-#client-tabs a {
-    font-size: 14px;
+/* Client settings: the cog on the client page, and the "Acme Health / Settings" title */
+.quiet.md.icon {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
     color: var(--muted);
+}
+.quiet.md.icon:hover {
+    color: var(--text);
+}
+h1.crumbs a {
+    color: var(--muted);
+    font-weight: 400;
     text-decoration: none;
-    padding: 0 0 10px;
-    margin-bottom: -1px;
-    border-bottom: 2px solid transparent;
 }
-#client-tabs a:hover {
+h1.crumbs a:hover {
     color: var(--text);
+    text-decoration: underline;
 }
-#client-tabs a[aria-current='page'] {
-    color: var(--text);
-    font-weight: 600;
-    border-bottom-color: var(--text);
+h1.crumbs .sep {
+    color: var(--line);
+    font-weight: 400;
+    margin: 0 10px;
 }
 button.md {
     border: 0;
@@ -1122,7 +1123,6 @@ button.quiet.md {
 
 /* Client settings */
 main.settings .sec,
-main.settings #client-tabs,
 main.settings .header {
     max-width: 760px;
 }

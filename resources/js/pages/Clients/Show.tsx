@@ -9,6 +9,7 @@ import {
     ChevronDownMicroIcon,
     ClockMicroIcon,
     CloudMicroIcon,
+    Cog6ToothIcon,
     Cog6ToothMicroIcon,
     EllipsisHorizontalIcon,
     GitPullRequestDraftIcon,
@@ -27,6 +28,7 @@ import Popover from '@/components/Popover';
 import PullRequestIcon from '@/components/PullRequestIcon';
 import AppLayout from '@/layouts/AppLayout';
 import { routes } from '@/lib/routes';
+import { useShortcut } from '@/lib/shortcuts';
 import type { Client, Filters, PullRequestRow, Repo, SyncLine, TaskRow, TaskStage, WorkList } from '@/types';
 
 interface Props {
@@ -67,6 +69,8 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
         return () => clearInterval(timer);
     }, [sync.is_syncing]);
 
+    useShortcut(['Meta+,'], () => router.visit(routes.clients.edit(client.id)));
+
     const filter = (changes: Partial<Record<keyof Filters, string | undefined>>) =>
         router.get(
             routes.clients.show(client.id),
@@ -82,7 +86,6 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
         <AppLayout title={`${client.name} · ynava`}>
             <ClientHeader
                 client={client}
-                tab="tasks"
                 meta={
                     is_new ? (
                         (added ?? 'No tasks yet')
@@ -95,18 +98,28 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
                     )
                 }
                 actions={
-                    <button
-                        className="primary md"
-                        type="button"
-                        onClick={() =>
-                            is_new
-                                ? document.querySelector<HTMLInputElement>('#setup input[name="ticket"]')?.focus()
-                                : setAddingTo('to_do')
-                        }
-                    >
-                        <PlusMicroIcon />
-                        Add task
-                    </button>
+                    <>
+                        <Link
+                            className="quiet md icon"
+                            href={routes.clients.edit(client.id)}
+                            title="Client settings (⌘,)"
+                            aria-label="Client settings"
+                        >
+                            <Cog6ToothIcon />
+                        </Link>
+                        <button
+                            className="primary md"
+                            type="button"
+                            onClick={() =>
+                                is_new
+                                    ? document.querySelector<HTMLInputElement>('#setup input[name="ticket"]')?.focus()
+                                    : setAddingTo('to_do')
+                            }
+                        >
+                            <PlusMicroIcon />
+                            Add task
+                        </button>
+                    </>
                 }
             />
 

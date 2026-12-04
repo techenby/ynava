@@ -1,10 +1,10 @@
-import { Form, Link } from '@inertiajs/react';
+import { Form, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import ClientHeader, { WorkCounts } from '@/components/ClientHeader';
 import { CodeBracketSquareIcon, TicketIcon, ViewColumnsIcon } from '@/components/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { routes } from '@/lib/routes';
+import { useShortcut } from '@/lib/shortcuts';
 import type { Client } from '@/types';
 
 interface Tracker {
@@ -37,19 +37,21 @@ export default function Edit({ client, counts, repos, github_synced_ago, tracker
     const [initials, setInitials] = useState(client.initials ?? '');
     const preview = initials.trim().toUpperCase() || madeUpInitials(name);
 
+    useShortcut(['Escape', 'Meta+['], () => router.visit(routes.clients.show(client.id)));
+
     return (
         <AppLayout title={`${client.name} settings · ynava`} className="settings">
-            <ClientHeader
-                client={client}
-                tab="settings"
-                meta={
-                    <WorkCounts
-                        tasks={counts.tasks}
-                        openPullRequests={counts.open_pull_requests}
-                        attention={counts.attention}
-                    />
-                }
-            />
+            <div className="header top">
+                <h1 className="crumbs">
+                    <Link href={routes.clients.show(client.id)} title="Back to tasks (Esc)">
+                        {client.name}
+                    </Link>
+                    <span className="sep" aria-hidden>
+                        /
+                    </span>
+                    Settings
+                </h1>
+            </div>
 
             <section className="sec" id="identity">
                 <h2>Name</h2>
