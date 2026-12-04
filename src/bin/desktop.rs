@@ -28,6 +28,7 @@ fn main() {
         .hide_on_close(true)
         .default_menu()
         .tray(tray)
+        .configure_tauri(|builder| builder.plugin(app::services::desktop::open_links_in_browser()))
         .run(tauri::generate_context!())
         .expect("failed to launch ynava");
 }

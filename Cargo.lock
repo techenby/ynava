@@ -7540,6 +7540,8 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-opener",
+ "tracing",
 ]
 
 [[package]]
