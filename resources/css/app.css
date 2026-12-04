@@ -466,6 +466,9 @@ button {
     display: none;
     gap: 6px;
     align-items: center;
+    /* Showing the buttons on hover mustn't make the row taller than its text. */
+    height: 0;
+    overflow: visible;
 }
 .task:hover,
 .attn-row:hover {
