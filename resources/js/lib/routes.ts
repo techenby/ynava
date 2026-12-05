@@ -11,12 +11,14 @@ export const routes = {
         syncs: (client: number) => `/clients/${client}/syncs`,
         repos: (client: number) => `/clients/${client}/repos`,
         tasks: (client: number) => `/clients/${client}/tasks`,
+        seen: (client: number) => `/clients/${client}/seen`,
     },
     repos: { destroy: (repo: number) => `/repos/${repo}` },
     tasks: {
         destroy: (task: number) => `/tasks/${task}`,
         sync: (task: number) => `/tasks/${task}/sync`,
         pullRequests: (task: number) => `/tasks/${task}/pull-requests`,
+        seen: (task: number) => `/tasks/${task}/seen`,
     },
     pullRequests: {
         update: (pullRequest: number) => `/pull-requests/${pullRequest}`,

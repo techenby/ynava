@@ -78,6 +78,12 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
             { preserveState: true, preserveScroll: true },
         );
 
+    const hasUnseen = work.groups.some((group) =>
+        group.tasks.some(
+            (task) => task.change_note !== null || task.pull_requests.some((pullRequest) => pullRequest.is_changed),
+        ),
+    );
+
     const groups = work.groups.filter((group) => group.tasks.length > 0 || group.stage === addingTo);
     const addTaskBox = (stage: TaskStage) =>
         addingTo === stage && <AddTaskBox client={client} exampleKey={example_key} onClose={() => setAddingTo(null)} />;
@@ -164,6 +170,22 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
                                 </option>
                             ))}
                         </FilterSelect>
+                        {hasUnseen && (
+                            <button
+                                className="mark-seen"
+                                type="button"
+                                onClick={() =>
+                                    router.post(
+                                        routes.clients.seen(client.id),
+                                        {},
+                                        { preserveScroll: true, preserveState: true },
+                                    )
+                                }
+                            >
+                                <CheckMicroIcon />
+                                Mark all seen
+                            </button>
+                        )}
                         <SyncStatus client={client} sync={sync} />
                     </div>
 
@@ -339,9 +361,10 @@ function Task({
 }) {
     const isChanged = task.change_note !== null;
     const source = task.source === 'jira' ? 'Jira' : 'Trello';
+    const seen = useSeenOnRest(task, isChanged || task.pull_requests.some((pullRequest) => pullRequest.is_changed));
 
     return (
-        <>
+        <div className="task-block" onMouseEnter={seen.start} onMouseLeave={seen.cancel}>
             <div className={`task${isChanged ? ' changed' : ''}${isMenuOpen ? ' is-open' : ''}`}>
                 {task.url ? (
                     <a className="key" href={task.url}>
@@ -398,8 +421,33 @@ function Task({
                     )}
                 </div>
             )}
-        </>
+        </div>
     );
+}
+
+/** How long the pointer rests on a changed task before it counts as seen: long enough that moving
+ * down the list doesn't clear everything it passes over. */
+const SEEN_AFTER_MS = 1000;
+
+/** Marks a changed task (and its PRs) as seen once the pointer has rested on it for a moment. */
+function useSeenOnRest(task: TaskRow, isUnseen: boolean) {
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const cancel = () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+    };
+    const start = () => {
+        if (!isUnseen || timer.current) return;
+        timer.current = setTimeout(() => {
+            timer.current = null;
+            router.post(routes.tasks.seen(task.id), {}, { preserveScroll: true, preserveState: true });
+        }, SEEN_AFTER_MS);
+    };
+
+    useEffect(() => cancel, []);
+
+    return { start, cancel };
 }
 
 /** Where the ticket box opens: inside the group the new task lands in, previewing the ticket as it's typed. */

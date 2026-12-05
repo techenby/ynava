@@ -1,5 +1,6 @@
 pub mod pull_requests;
 pub mod repos;
+pub mod seen;
 pub mod syncs;
 pub mod task_previews;
 pub mod tasks;

@@ -34,8 +34,6 @@ pub struct PickableTask {
 
 /// What every row needs to know about the client's syncing.
 struct RowContext {
-    /// When the latest sync began: rows it changed are marked.
-    since: Option<Timestamp>,
     /// "As of 9:42" for tasks from a source the latest sync couldn't reach.
     jira_as_of: Option<String>,
     trello_as_of: Option<String>,
@@ -105,7 +103,6 @@ impl WorkList {
     #[must_use]
     pub fn new(client: &Client, filters: &Filters) -> Self {
         let context = RowContext {
-            since: client.last_sync_started_at,
             jira_as_of: client
                 .jira_error
                 .as_ref()
@@ -161,17 +158,16 @@ impl WorkList {
             .filter(|(_, pull_request)| pull_request.task_id.is_none())
             .collect();
 
-        let attention: Vec<PullRequestRow> = if shows_status("attention")
-            && filters.assignee.is_none()
-        {
-            untracked
-                .iter()
-                .filter(|(repo, _)| in_repo(repo))
-                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None, &context))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let attention: Vec<PullRequestRow> =
+            if shows_status("attention") && filters.assignee.is_none() {
+                untracked
+                    .iter()
+                    .filter(|(repo, _)| in_repo(repo))
+                    .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None))
+                    .collect()
+            } else {
+                Vec::new()
+            };
 
         let groups = TaskStage::SHOWN
             .into_iter()
@@ -193,7 +189,7 @@ impl WorkList {
                             .iter()
                             .filter(|(repo, _)| in_repo(repo))
                             .map(|(repo, pull_request)| {
-                                PullRequestRow::new(repo, pull_request, Some(task), &context)
+                                PullRequestRow::new(repo, pull_request, Some(task))
                             })
                             .collect();
 
@@ -210,12 +206,12 @@ impl WorkList {
         Self {
             unlinked: untracked
                 .iter()
-                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None, &context))
+                .map(|(repo, pull_request)| PullRequestRow::new(repo, pull_request, None))
                 .collect(),
             open_pull_requests: open
                 .iter()
                 .map(|(repo, pull_request)| {
-                    PullRequestRow::new(repo, pull_request, task_of(pull_request), &context)
+                    PullRequestRow::new(repo, pull_request, task_of(pull_request))
                 })
                 .collect(),
             tasks: tasks
@@ -252,7 +248,7 @@ impl TaskStage {
 
 impl TaskRow {
     fn new(task: &Task, pull_requests: Vec<PullRequestRow>, context: &RowContext) -> Self {
-        let is_changed = is_since(task.changed_at, context.since);
+        let is_changed = task.is_unseen();
 
         Self {
             source: task.source,
@@ -276,14 +272,9 @@ impl TaskRow {
 }
 
 impl PullRequestRow {
-    fn new(
-        repo: &Repo,
-        pull_request: &PullRequest,
-        task: Option<&Task>,
-        context: &RowContext,
-    ) -> Self {
+    fn new(repo: &Repo, pull_request: &PullRequest, task: Option<&Task>) -> Self {
         let title = pull_request.title.clone().unwrap_or_default();
-        let is_changed = pull_request.is_open && is_since(pull_request.changed_at, context.since);
+        let is_changed = pull_request.is_open && pull_request.is_unseen();
         let mut signal = pull_request.signal();
         if let (true, Some(note)) = (is_changed, &pull_request.change_note) {
             if signal.parts.is_empty() {
@@ -338,10 +329,6 @@ fn without_key(title: &str, key: &str) -> String {
         Some(rest) if !rest.is_empty() => rest.to_owned(),
         _ => title.to_owned(),
     }
-}
-
-fn is_since(changed_at: Option<Timestamp>, since: Option<Timestamp>) -> bool {
-    matches!((changed_at, since), (Some(changed_at), Some(since)) if changed_at >= since)
 }
 
 /// "As of 9:42", in the computer's own time zone.

@@ -86,6 +86,8 @@ pub struct Task {
     /// When a sync last saw it change, and how, like "Moved from In progress".
     pub changed_at: Option<Timestamp>,
     pub change_note: Option<String>,
+    /// When the person last rested on its row: it stays marked while it changed after this.
+    pub seen_at: Option<Timestamp>,
     pub url: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
@@ -97,6 +99,13 @@ pub struct Task {
 }
 
 impl Task {
+    /// Whether a sync changed it since the person last looked.
+    #[must_use]
+    pub fn is_unseen(&self) -> bool {
+        self.changed_at
+            .is_some_and(|changed_at| self.seen_at.is_none_or(|seen_at| changed_at > seen_at))
+    }
+
     #[must_use]
     pub fn stage(&self) -> TaskStage {
         TaskStage::from_status(self.status.as_deref(), self.status_category.as_deref())

@@ -616,6 +616,39 @@ button.quiet.md {
 .task.changed:hover {
     background: color-mix(in srgb, var(--accent) 4%, var(--panel));
 }
+/* A task's row and its PRs, as one hover target for marking it seen. */
+.task-block {
+    display: contents;
+}
+/* Once seen, the mark fades rather than vanishing. */
+.task,
+.prs,
+.pr {
+    transition: background-color 0.6s ease;
+}
+.mark-seen {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+}
+.mark-seen:hover {
+    color: var(--text);
+}
+.mark-seen svg {
+    width: 14px;
+    height: 14px;
+}
+.mark-seen + .sync {
+    margin-left: 16px;
+}
 .note-new {
     font-size: 12px;
     color: var(--muted);
