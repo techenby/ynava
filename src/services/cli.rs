@@ -2,12 +2,13 @@ use std::io;
 
 use laravel::process::{Process, ProcessTimedOut};
 
-/// A command for a CLI installed with Homebrew, like `jira` or `gh`.
+/// A command for a CLI installed with Homebrew, like `jira` or `gh`, or in ~/.local/bin, like `solo`.
 ///
 /// Apps opened from Finder get a minimal PATH, so Homebrew's folders are added...
 pub fn command<const N: usize>(arguments: [&str; N]) -> Process {
+    let home = std::env::var("HOME").unwrap_or_default();
     let path = format!(
-        "/opt/homebrew/bin:/usr/local/bin:{}",
+        "/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:{}",
         std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_owned())
     );
 

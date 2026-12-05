@@ -20,6 +20,7 @@ import {
     LucideExternalLinkIcon,
     LucideLinkIcon,
     LucideRefreshCwIcon,
+    LucideSquareTerminalIcon,
     LucideTrash2Icon,
     MagnifyingGlassMicroIcon,
     PlusMicroIcon,
@@ -307,6 +308,7 @@ export default function Show({ client, repos, work, filters, filter_labels, is_n
             {panel?.kind === 'task-menu' && (
                 <TaskMenu
                     task={panel.task}
+                    repos={repos}
                     anchor={panel.anchor}
                     onClose={closePanel}
                     onLinkPullRequest={() => setPanel({ kind: 'link-pr', task: panel.task, anchor: panel.anchor })}
@@ -724,12 +726,14 @@ function SyncStatus({ client, sync }: { client: Client; sync: SyncLine }) {
 
 function TaskMenu({
     task,
+    repos,
     anchor,
     onClose,
     onLinkPullRequest,
     onMovePullRequest,
 }: {
     task: TaskRow;
+    repos: Repo[];
     anchor: HTMLElement;
     onClose: () => void;
     onLinkPullRequest: () => void;
@@ -739,6 +743,9 @@ function TaskMenu({
     const pullRequests = task.pull_requests;
     const several = pullRequests.length > 1;
     const branches = pullRequests.filter((pullRequest) => pullRequest.branch);
+    // Where an agent could work on it: its PRs' repos, or any of the client's when it has none.
+    const prRepos = repos.filter((repo) => pullRequests.some((pullRequest) => pullRequest.repo_name === repo.name));
+    const agentRepos = prRepos.length > 0 ? prRepos : repos;
 
     return (
         <Popover anchor={anchor} onClose={onClose} role="menu" label={`${task.label} actions`} className="row-menu">
@@ -767,6 +774,18 @@ function TaskMenu({
                 />
             ))}
             <div className="sep"></div>
+            {agentRepos.map((repo) => (
+                <MenuItem
+                    key={repo.id}
+                    icon={<LucideSquareTerminalIcon />}
+                    label="Start in Solo"
+                    hint={repo.name}
+                    onSelect={() => {
+                        onClose();
+                        router.post(routes.tasks.agents(task.id), { repo_id: repo.id }, { preserveScroll: true });
+                    }}
+                />
+            ))}
             <MenuItem
                 icon={<LucideRefreshCwIcon />}
                 label={`Refresh from ${source}`}

@@ -19,6 +19,7 @@ export const routes = {
         sync: (task: number) => `/tasks/${task}/sync`,
         pullRequests: (task: number) => `/tasks/${task}/pull-requests`,
         seen: (task: number) => `/tasks/${task}/seen`,
+        agents: (task: number) => `/tasks/${task}/agents`,
     },
     pullRequests: {
         update: (pullRequest: number) => `/pull-requests/${pullRequest}`,
