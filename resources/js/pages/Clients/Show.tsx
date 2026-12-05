@@ -343,7 +343,6 @@ function Task({
     return (
         <>
             <div className={`task${isChanged ? ' changed' : ''}${isMenuOpen ? ' is-open' : ''}`}>
-                <span className={`st ${task.stage}`}></span>
                 {task.url ? (
                     <a className="key" href={task.url}>
                         {task.label}

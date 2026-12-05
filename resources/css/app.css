@@ -405,7 +405,8 @@ button {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 12px;
+    /* No stage icon on the row (its group heading has it), so the key lines up with the heading's text. */
+    padding: 9px 12px 9px 36px;
     border-top: 1px solid var(--line);
 }
 .task .key {
