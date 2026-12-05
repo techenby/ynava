@@ -365,10 +365,13 @@ fn filter_labels(client: &Client, filters: &Filters) -> Vec<String> {
 /// "Added today", "Added yesterday", or "Added 3 weeks ago".
 fn added_label(client: &Client) -> Option<String> {
     let created_at = client.created_at?;
-    let today = laravel::now().date();
-    let created = created_at
-        .to_zoned_datetime(laravel::time::tz::TimeZone::system())
+    // Both days in the computer's own time zone: the app's clock runs in UTC.
+    let local = laravel::time::tz::TimeZone::system();
+    let today = laravel::now()
+        .timestamp()
+        .to_zoned_datetime(local.clone())
         .date();
+    let created = created_at.to_zoned_datetime(local).date();
 
     Some(if created >= today {
         "Added today".to_owned()
