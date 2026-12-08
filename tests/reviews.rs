@@ -16,7 +16,7 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
         "data": {
             "viewer": { "login": "techenby" },
             "requested": { "nodes": [
-                pull(1, "2026-12-08T10:00:00Z", "head", &[]),
+                pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
             ] },
             "reviewed": { "nodes": [
                 pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
@@ -24,7 +24,7 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
                 pull(3, "2026-12-08T13:00:00Z", "same", &[("techenby", "same")]),
             ] },
             "personal": { "nodes": [
-                pull(1, "2026-12-08T10:00:00Z", "head", &[]),
+                pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
                 pull(4, "2026-12-07T09:00:00Z", "head", &[]),
             ] },
         }
@@ -40,10 +40,19 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
         .has_count("reviews", 3)
         .equals("reviews.0.number", 2)
         .equals("reviews.0.reason", "updated")
+        .equals(
+            "reviews.0.reviewUrl",
+            "https://github.com/acme/app/pull/2/files/old..new",
+        )
         .equals("reviews.1.number", 1)
         .equals("reviews.1.reason", "requested")
+        .equals(
+            "reviews.1.reviewUrl",
+            "https://github.com/acme/app/pull/1/files/old..head",
+        )
         .equals("reviews.2.number", 4)
-        .equals("reviews.2.reason", "open");
+        .equals("reviews.2.reason", "open")
+        .equals("reviews.2.reviewUrl", "https://github.com/acme/app/pull/4");
 
     processes.assert_ran_where(|process| {
         process.program() == "gh"

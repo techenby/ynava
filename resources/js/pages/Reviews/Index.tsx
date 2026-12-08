@@ -7,6 +7,7 @@ interface Review {
     number: number;
     title: string;
     url: string;
+    reviewUrl: string;
     author: string | null;
     isDraft: boolean;
     updatedAt: string;
@@ -80,7 +81,7 @@ function ReviewRow({ review }: { review: Review }) {
             </span>
             <span className="flex-1" />
             <a
-                href={review.url}
+                href={review.reviewUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex h-[26px] flex-none items-center rounded-md border border-stone-200 px-[9px] text-xs text-stone-500 hover:text-stone-900"

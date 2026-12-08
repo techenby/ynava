@@ -27,6 +27,8 @@ pub struct PendingReview {
     pub number: u64,
     pub title: String,
     pub url: String,
+    /// The changes since the user's last review when it has one, otherwise the whole pull request.
+    pub review_url: String,
     pub author: Option<String>,
     pub is_draft: bool,
     pub updated_at: String,
@@ -76,7 +78,7 @@ impl Data {
             .reviewed
             .nodes
             .into_iter()
-            .filter(|pull| pull.has_changed_since_review_by(&login))
+            .filter(|pull| pull.last_reviewed_commit_by(&login).is_some())
             .map(|pull| (pull, Reason::Updated));
         let personal = self.personal.nodes.into_iter().map(|pull| (pull, Reason::Open));
 
@@ -84,7 +86,7 @@ impl Data {
 
         for (pull, reason) in requested.chain(updated).chain(personal) {
             if !pending.iter().any(|review| review.url == pull.url) {
-                pending.push(pull.into_pending(reason));
+                pending.push(pull.into_pending(reason, &login));
             }
         }
 
@@ -113,24 +115,30 @@ struct Pull {
 }
 
 impl Pull {
-    fn has_changed_since_review_by(&self, login: &str) -> bool {
-        let last_reviewed = self
-            .reviews
+    /// The commit the user last reviewed, when the pull request has moved on from it.
+    fn last_reviewed_commit_by(&self, login: &str) -> Option<&str> {
+        self.reviews
             .nodes
             .iter()
             .rev()
             .find(|review| review.author.as_ref().is_some_and(|author| author.login == login))
-            .and_then(|review| review.commit.as_ref());
-
-        last_reviewed.is_some_and(|commit| commit.oid != self.head_ref_oid)
+            .and_then(|review| review.commit.as_ref())
+            .map(|commit| commit.oid.as_str())
+            .filter(|oid| *oid != self.head_ref_oid)
     }
 
-    fn into_pending(self, reason: Reason) -> PendingReview {
+    fn into_pending(self, reason: Reason, login: &str) -> PendingReview {
+        let review_url = match self.last_reviewed_commit_by(login) {
+            Some(since) => format!("{}/files/{since}..{}", self.url, self.head_ref_oid),
+            None => self.url.clone(),
+        };
+
         PendingReview {
             repository: self.repository.name_with_owner,
             number: self.number,
             title: self.title,
             url: self.url,
+            review_url,
             author: self.author.map(|author| author.login),
             is_draft: self.is_draft,
             updated_at: self.updated_at,
