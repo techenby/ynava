@@ -1,0 +1,36 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "Ynava",
+    "version": "0.1.0",
+    "identifier": "com.techenby.ynava",
+    "build": {
+        "beforeDevCommand": {
+            "script": "npm run dev",
+            "wait": false
+        },
+        "devUrl": "http://localhost:8000",
+        "frontendDist": "http://localhost:8000"
+    },
+    "app": {
+        "windows": [
+            {
+                "title": "Ynava",
+                "width": 1200,
+                "height": 800,
+                "minWidth": 800,
+                "minHeight": 600
+            }
+        ]
+    },
+    "bundle": {
+        "active": true,
+        "targets": "app",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
+        ]
+    }
+}
