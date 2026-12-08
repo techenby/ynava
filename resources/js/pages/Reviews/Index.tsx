@@ -10,7 +10,7 @@ interface Review {
     author: string | null;
     isDraft: boolean;
     updatedAt: string;
-    reason: 'requested' | 'updated';
+    reason: 'requested' | 'updated' | 'open';
 }
 
 interface Props {
@@ -72,7 +72,9 @@ function ReviewRow({ review }: { review: Review }) {
                 {review.reason === 'updated' ? (
                     <span className="text-[#f53003]">Changed since your review</span>
                 ) : (
-                    <span className="text-stone-500">Review requested</span>
+                    <span className="text-stone-500">
+                        {review.reason === 'requested' ? 'Review requested' : 'Open'}
+                    </span>
                 )}
                 {review.isDraft && <span className="text-stone-500"> · draft</span>}
             </span>

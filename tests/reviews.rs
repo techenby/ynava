@@ -1,5 +1,6 @@
 use laravel::process;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use serde_json::Value;
 
 #[laravel::test]
@@ -8,7 +9,9 @@ async fn the_home_page_redirects_to_reviews(app: Application) {
 }
 
 #[laravel::test]
-async fn reviews_lists_requested_and_updated_pull_requests(app: Application) {
+async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Application) {
+    app.travel_to("2026-12-08T12:00:00Z".parse::<Timestamp>().unwrap());
+
     let response = json!({
         "data": {
             "viewer": { "login": "techenby" },
@@ -20,6 +23,10 @@ async fn reviews_lists_requested_and_updated_pull_requests(app: Application) {
                 pull(2, "2026-12-08T12:00:00Z", "new", &[("techenby", "old"), ("someone", "new")]),
                 pull(3, "2026-12-08T13:00:00Z", "same", &[("techenby", "same")]),
             ] },
+            "personal": { "nodes": [
+                pull(1, "2026-12-08T10:00:00Z", "head", &[]),
+                pull(4, "2026-12-07T09:00:00Z", "head", &[]),
+            ] },
         }
     });
     let processes = process::fake()
@@ -30,13 +37,19 @@ async fn reviews_lists_requested_and_updated_pull_requests(app: Application) {
         .await
         .assert_inertia()
         .component("Reviews/Index")
-        .has_count("reviews", 2)
+        .has_count("reviews", 3)
         .equals("reviews.0.number", 2)
         .equals("reviews.0.reason", "updated")
         .equals("reviews.1.number", 1)
-        .equals("reviews.1.reason", "requested");
+        .equals("reviews.1.reason", "requested")
+        .equals("reviews.2.number", 4)
+        .equals("reviews.2.reason", "open");
 
-    processes.assert_ran_where(|process| process.program() == "gh" && process.arguments()[..2] == ["api", "graphql"]);
+    processes.assert_ran_where(|process| {
+        process.program() == "gh"
+            && process.arguments().last().unwrap()
+                == "personal=is:pr is:open archived:false user:techenby updated:>=2026-11-08"
+    });
 }
 
 fn pull(number: u64, updated_at: &str, head: &str, reviews: &[(&str, &str)]) -> Value {

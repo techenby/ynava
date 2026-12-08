@@ -1,11 +1,13 @@
+use laravel::prelude::*;
 use laravel::process;
 use serde::{Deserialize, Serialize};
 
 const QUERY: &str = r#"
-query {
+query($personal: String!) {
   viewer { login }
   requested: search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE, first: 50) { nodes { ...pull } }
   reviewed: search(query: "is:pr is:open archived:false reviewed-by:@me -author:@me", type: ISSUE, first: 50) { nodes { ...pull } }
+  personal: search(query: $personal, type: ISSUE, first: 50) { nodes { ...pull } }
 }
 fragment pull on PullRequest {
   number title url isDraft updatedAt headRefOid
@@ -14,6 +16,9 @@ fragment pull on PullRequest {
   reviews(last: 30) { nodes { author { login } commit { oid } } }
 }
 "#;
+
+/// Every open pull request in this owner's repos waits on its owner, whoever opened it: mostly agents.
+const PERSONAL_OWNER: &str = "techenby";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,13 +38,16 @@ pub struct PendingReview {
 pub enum Reason {
     Requested,
     Updated,
+    Open,
 }
 
-/// Open pull requests that want the signed-in GitHub user's review: those it is requested on, and those it reviewed
-/// that have new commits since.
+/// Open pull requests that want the signed-in GitHub user's review: those it is requested on, those it reviewed that
+/// have new commits since, and those in its personal repos that moved in the last 30 days.
 pub async fn pending() -> laravel::Result<Vec<PendingReview>> {
     let query = format!("query={QUERY}");
-    let result = process::run(["gh", "api", "graphql", "-f", &query])
+    let since = laravel::now().minus(30.days()).format("%Y-%m-%d");
+    let personal = format!("personal=is:pr is:open archived:false user:{PERSONAL_OWNER} updated:>={since}");
+    let result = process::run(["gh", "api", "graphql", "-f", &query, "-f", &personal])
         .await?
         .ensure_successful()?;
     let response: Response = serde_json::from_str(&result.output())?;
@@ -57,23 +65,26 @@ struct Data {
     viewer: Login,
     requested: Search,
     reviewed: Search,
+    personal: Search,
 }
 
 impl Data {
     fn pending(self) -> Vec<PendingReview> {
         let login = self.viewer.login;
-        let mut pending: Vec<PendingReview> = self
-            .requested
+        let requested = self.requested.nodes.into_iter().map(|pull| (pull, Reason::Requested));
+        let updated = self
+            .reviewed
             .nodes
             .into_iter()
-            .map(|pull| pull.into_pending(Reason::Requested))
-            .collect();
+            .filter(|pull| pull.has_changed_since_review_by(&login))
+            .map(|pull| (pull, Reason::Updated));
+        let personal = self.personal.nodes.into_iter().map(|pull| (pull, Reason::Open));
 
-        for pull in self.reviewed.nodes {
-            let already_listed = pending.iter().any(|review| review.url == pull.url);
+        let mut pending: Vec<PendingReview> = Vec::new();
 
-            if !already_listed && pull.has_changed_since_review_by(&login) {
-                pending.push(pull.into_pending(Reason::Updated));
+        for (pull, reason) in requested.chain(updated).chain(personal) {
+            if !pending.iter().any(|review| review.url == pull.url) {
+                pending.push(pull.into_pending(reason));
             }
         }
 
