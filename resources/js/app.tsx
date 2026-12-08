@@ -1,4 +1,5 @@
 import '../css/app.css';
+import { FluxProvider } from '@fluxui-dev/react/inertia';
 import { createInertiaApp, router } from '@inertiajs/react';
 
 void createInertiaApp({
@@ -6,6 +7,7 @@ void createInertiaApp({
     progress: {
         color: '#F53003',
     },
+    withApp: (app) => <FluxProvider>{app}</FluxProvider>,
 });
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {
