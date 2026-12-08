@@ -14,6 +14,7 @@ fragment pull on PullRequest {
   author { login }
   repository { nameWithOwner }
   reviews(last: 30) { nodes { author { login } commit { oid } } }
+  commits(last: 100) { nodes { commit { oid parents { totalCount } author { user { login } } } } }
 }
 "#;
 
@@ -78,7 +79,7 @@ impl Data {
             .reviewed
             .nodes
             .into_iter()
-            .filter(|pull| pull.last_reviewed_commit_by(&login).is_some())
+            .filter(|pull| pull.changed_since_review_by(&login).is_some())
             .map(|pull| (pull, Reason::Updated));
         let personal = self.personal.nodes.into_iter().map(|pull| (pull, Reason::Open));
 
@@ -112,23 +113,42 @@ struct Pull {
     author: Option<Login>,
     repository: Repository,
     reviews: Reviews,
+    commits: Commits,
 }
 
 impl Pull {
-    /// The commit the user last reviewed, when the pull request has moved on from it.
-    fn last_reviewed_commit_by(&self, login: &str) -> Option<&str> {
-        self.reviews
+    /// The commit the user last reviewed, when someone else has pushed work on top of it since. Merge commits, such as
+    /// bringing the base branch in, aren't new work.
+    fn changed_since_review_by(&self, login: &str) -> Option<&str> {
+        let reviewed = self
+            .reviews
             .nodes
             .iter()
             .rev()
-            .find(|review| review.author.as_ref().is_some_and(|author| author.login == login))
-            .and_then(|review| review.commit.as_ref())
-            .map(|commit| commit.oid.as_str())
-            .filter(|oid| *oid != self.head_ref_oid)
+            .find(|review| review.author.as_ref().is_some_and(|author| author.login == login))?
+            .commit
+            .as_ref()?
+            .oid
+            .as_str();
+
+        if reviewed == self.head_ref_oid {
+            return None;
+        }
+
+        let commits = &self.commits.nodes;
+        let has_new_work = match commits.iter().position(|node| node.commit.oid == reviewed) {
+            Some(index) => commits[index + 1..]
+                .iter()
+                .any(|node| node.commit.is_work_by_someone_but(login)),
+            // A force push rewrote the commit away, so there's nothing to tell new work apart by.
+            None => true,
+        };
+
+        has_new_work.then_some(reviewed)
     }
 
     fn into_pending(self, reason: Reason, login: &str) -> PendingReview {
-        let review_url = match self.last_reviewed_commit_by(login) {
+        let review_url = match self.changed_since_review_by(login) {
             Some(since) => format!("{}/files/{since}..{}", self.url, self.head_ref_oid),
             None => self.url.clone(),
         };
@@ -172,4 +192,45 @@ struct Review {
 #[derive(Deserialize)]
 struct Commit {
     oid: String,
+}
+
+#[derive(Deserialize)]
+struct Commits {
+    nodes: Vec<CommitNode>,
+}
+
+#[derive(Deserialize)]
+struct CommitNode {
+    commit: PushedCommit,
+}
+
+#[derive(Deserialize)]
+struct PushedCommit {
+    oid: String,
+    parents: Parents,
+    author: Option<CommitAuthor>,
+}
+
+impl PushedCommit {
+    fn is_work_by_someone_but(&self, login: &str) -> bool {
+        let is_merge = self.parents.total_count > 1;
+        let is_by_login = self
+            .author
+            .as_ref()
+            .and_then(|author| author.user.as_ref())
+            .is_some_and(|user| user.login == login);
+
+        !is_merge && !is_by_login
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Parents {
+    total_count: u32,
+}
+
+#[derive(Deserialize)]
+struct CommitAuthor {
+    user: Option<Login>,
 }

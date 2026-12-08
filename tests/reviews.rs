@@ -16,16 +16,16 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
         "data": {
             "viewer": { "login": "techenby" },
             "requested": { "nodes": [
-                pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
+                pull(1, "2026-12-08T10:00:00Z", &[("techenby", "old")], &[OLD, HEAD]),
             ] },
             "reviewed": { "nodes": [
-                pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
-                pull(2, "2026-12-08T12:00:00Z", "new", &[("techenby", "old"), ("someone", "new")]),
-                pull(3, "2026-12-08T13:00:00Z", "same", &[("techenby", "same")]),
+                pull(1, "2026-12-08T10:00:00Z", &[("techenby", "old")], &[OLD, HEAD]),
+                pull(2, "2026-12-08T12:00:00Z", &[("techenby", "old"), ("someone", "head")], &[OLD, HEAD]),
+                pull(3, "2026-12-08T13:00:00Z", &[("techenby", "head")], &[OLD, HEAD]),
             ] },
             "personal": { "nodes": [
-                pull(1, "2026-12-08T10:00:00Z", "head", &[("techenby", "old")]),
-                pull(4, "2026-12-07T09:00:00Z", "head", &[]),
+                pull(1, "2026-12-08T10:00:00Z", &[("techenby", "old")], &[OLD, HEAD]),
+                pull(4, "2026-12-07T09:00:00Z", &[], &[HEAD]),
             ] },
         }
     });
@@ -42,7 +42,7 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
         .equals("reviews.0.reason", "updated")
         .equals(
             "reviews.0.reviewUrl",
-            "https://github.com/acme/app/pull/2/files/old..new",
+            "https://github.com/acme/app/pull/2/files/old..head",
         )
         .equals("reviews.1.number", 1)
         .equals("reviews.1.reason", "requested")
@@ -61,19 +61,62 @@ async fn reviews_lists_requested_updated_and_personal_pull_requests(app: Applica
     });
 }
 
-fn pull(number: u64, updated_at: &str, head: &str, reviews: &[(&str, &str)]) -> Value {
+#[laravel::test]
+async fn reviews_skip_merges_and_my_own_commits_since_my_review(app: Application) {
+    let mine = ("mine", "techenby", 1);
+    let merge = ("merge", "someone", 2);
+    let response = json!({
+        "data": {
+            "viewer": { "login": "techenby" },
+            "requested": { "nodes": [] },
+            "reviewed": { "nodes": [
+                pull(1, "2026-12-08T10:00:00Z", &[("techenby", "old")], &[OLD, merge]),
+                pull(2, "2026-12-08T11:00:00Z", &[("techenby", "old")], &[OLD, mine]),
+                pull(3, "2026-12-08T12:00:00Z", &[("techenby", "old")], &[OLD, mine, HEAD, merge]),
+                pull(4, "2026-12-08T13:00:00Z", &[("techenby", "rewritten")], &[OLD, HEAD]),
+            ] },
+            "personal": { "nodes": [] },
+        }
+    });
+    let _processes = process::fake().with("gh api graphql *", response.to_string());
+
+    app.get("/reviews")
+        .await
+        .assert_inertia()
+        .has_count("reviews", 2)
+        .equals("reviews.0.number", 4)
+        .equals("reviews.1.number", 3)
+        .equals(
+            "reviews.1.reviewUrl",
+            "https://github.com/acme/app/pull/3/files/old..merge",
+        );
+}
+
+type Commit = (&'static str, &'static str, u32);
+
+const OLD: Commit = ("old", "someone", 1);
+const HEAD: Commit = ("head", "someone", 1);
+
+fn pull(number: u64, updated_at: &str, reviews: &[(&str, &str)], commits: &[Commit]) -> Value {
     json!({
         "number": number,
         "title": format!("Pull request {number}"),
         "url": format!("https://github.com/acme/app/pull/{number}"),
         "isDraft": false,
         "updatedAt": updated_at,
-        "headRefOid": head,
+        "headRefOid": commits.last().unwrap().0,
         "author": { "login": "agent" },
         "repository": { "nameWithOwner": "acme/app" },
         "reviews": { "nodes": reviews.iter().map(|(login, oid)| json!({
             "author": { "login": login },
             "commit": { "oid": oid },
+        })).collect::<Vec<_>>() },
+        "commits": { "nodes": commits.iter().map(|(oid, author, parents)| json!({
+            "commit": {
+                "oid": oid,
+                "parents": { "totalCount": parents },
+                "author": { "user": { "login": author } },
+            },
         })).collect::<Vec<_>>() },
     })
 }
