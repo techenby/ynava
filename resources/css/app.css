@@ -12,3 +12,8 @@
 @theme {
     --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Inertia's loading bar in the app icon's gradient. Its own styles come later, so this one needs to be more specific. */
+html #nprogress .bar {
+    background: linear-gradient(90deg, #ff7db4, #654ea3);
+}
