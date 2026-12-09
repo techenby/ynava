@@ -13,6 +13,7 @@ pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod solo;
+pub mod tasks;
 pub mod testing;
 pub mod trello;
 

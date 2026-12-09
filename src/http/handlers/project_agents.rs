@@ -11,7 +11,7 @@ pub struct StartAgent {
 }
 
 pub async fn store(Params(project): Params<u64>, Valid(input): Valid<StartAgent>) -> laravel::Result<Redirect> {
-    solo::start_agent(project, input.agent_tool_id).await?;
+    solo::start_agent(project, input.agent_tool_id, None, None).await?;
 
     inertia::flash("flux:toast", json!({ "text": "Agent started in Solo." }))?;
 

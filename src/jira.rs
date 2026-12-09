@@ -21,6 +21,8 @@ pub struct Ticket {
     pub status: String,
     pub is_blocked: bool,
     pub url: String,
+    /// The Solo project this ticket's agents start in, when its Jira project is mapped to one.
+    pub agent_project: Option<String>,
     #[serde(flatten)]
     pub links: Links,
 }
@@ -71,6 +73,7 @@ impl Issue {
             summary: self.fields.summary,
             is_blocked: self.fields.status.name.eq_ignore_ascii_case("blocked"),
             status: self.fields.status.name,
+            agent_project: None,
             links: Links::default(),
         }
     }
@@ -85,4 +88,11 @@ struct Fields {
 #[derive(Deserialize)]
 struct Status {
     name: String,
+}
+
+impl Ticket {
+    /// The ticket's Jira project, such as "AC" for AC-184.
+    pub fn project(&self) -> &str {
+        self.key.split_once('-').map_or(&self.key, |(project, _)| project)
+    }
 }

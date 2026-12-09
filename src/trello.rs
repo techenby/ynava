@@ -8,8 +8,10 @@ use crate::config::services::Trello;
 use crate::links::Links;
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Board {
     pub name: String,
+    pub short_link: String,
     pub url: String,
     pub cards: Vec<Card>,
 }
@@ -23,6 +25,8 @@ pub struct Card {
     pub name: String,
     pub list: String,
     pub url: String,
+    /// The Solo project this card's agents start in, when its board is mapped to one.
+    pub agent_project: Option<String>,
     #[serde(flatten)]
     pub links: Links,
 }
@@ -43,7 +47,7 @@ pub async fn boards() -> laravel::Result<Option<Vec<Board>>> {
                 .query(json!({
                     "key": key,
                     "token": token,
-                    "fields": "name,url",
+                    "fields": "name,url,shortLink",
                     "lists": "open",
                     "list_fields": "name",
                     "cards": "open",
@@ -66,8 +70,10 @@ pub async fn boards() -> laravel::Result<Option<Vec<Board>>> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct TrelloBoard {
     name: String,
+    short_link: String,
     url: String,
     lists: Vec<List>,
     cards: Vec<TrelloCard>,
@@ -95,6 +101,7 @@ impl TrelloBoard {
                         name: card.name,
                         list: lists[position].name.clone(),
                         url: card.short_url,
+                        agent_project: None,
                         links: Links::default(),
                     },
                 ))
@@ -106,6 +113,7 @@ impl TrelloBoard {
 
         Board {
             name: self.name,
+            short_link: self.short_link,
             url: self.url,
             cards: cards.into_iter().map(|(_, card)| card).collect(),
         }

@@ -13,7 +13,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex min-h-screen bg-stone-50 text-stone-900">
-            <nav className="flex w-[72px] flex-none flex-col items-center gap-2.5 border-r border-stone-200 bg-white py-3.5">
+            <nav className="sticky top-0 flex h-screen w-[72px] flex-none flex-col items-center gap-2.5 border-r border-stone-200 bg-white py-3.5">
                 {sections.map(({ href, label, icon: Icon }) => {
                     const active = url.startsWith(href);
 

@@ -1,8 +1,8 @@
-import { Button, Dropdown, Heading, Text } from '@fluxui-dev/react';
-import { ChevronDownIcon } from '@fluxui-dev/react/icons';
+import { Heading, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import StartAgentMenu, { type AgentTool } from '../../components/StartAgentMenu';
 import AppLayout from '../../layouts/AppLayout';
 
 interface Process {
@@ -21,11 +21,6 @@ interface Workspace {
     id: number;
     name: string;
     projects: Project[];
-}
-
-interface AgentTool {
-    id: number;
-    name: string;
 }
 
 interface Props {
@@ -78,26 +73,7 @@ function ProjectRow({ project, agentTools }: { project: Project; agentTools: Age
             <span className="text-sm font-semibold">{project.name}</span>
             <span className="min-w-0 truncate text-xs text-stone-500">{running && `Running ${running}`}</span>
             <span className="flex-1" />
-            <Dropdown align="end">
-                <Dropdown.Trigger>
-                    <Button size="xs" variant="outline" iconTrailing={ChevronDownIcon}>
-                        Start agent
-                    </Button>
-                </Dropdown.Trigger>
-                <Dropdown.Menu>
-                    {agentTools.map((tool) => (
-                        <Dropdown.Item
-                            key={tool.id}
-                            href={`/projects/${project.id}/agents`}
-                            method="post"
-                            data={{ agent_tool_id: tool.id }}
-                            preserveScroll
-                        >
-                            {tool.name}
-                        </Dropdown.Item>
-                    ))}
-                </Dropdown.Menu>
-            </Dropdown>
+            <StartAgentMenu href={`/projects/${project.id}/agents`} agentTools={agentTools} />
         </li>
     );
 }

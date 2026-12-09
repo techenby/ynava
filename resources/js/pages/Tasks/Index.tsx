@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { type PullRequest, PullRequestIcon, Statuses, repositoryName } from '../../components/pull-requests';
+import StartAgentMenu, { type AgentTool } from '../../components/StartAgentMenu';
 import AppLayout from '../../layouts/AppLayout';
 
 interface Agent {
@@ -13,6 +14,7 @@ interface Agent {
 interface Links {
     pullRequests: PullRequest[];
     agents: Agent[];
+    agentProject: string | null;
 }
 
 interface Ticket extends Links {
@@ -43,9 +45,10 @@ interface Props {
         toDo: Ticket[];
     };
     trello: Board[] | null;
+    agentTools: AgentTool[];
 }
 
-export default function Index({ jira, trello }: Props) {
+export default function Index({ jira, trello, agentTools }: Props) {
     const blocked = jira.inProgress.filter((ticket) => ticket.isBlocked).length;
 
     return (
@@ -67,15 +70,20 @@ export default function Index({ jira, trello }: Props) {
                 </Text>
             </header>
 
-            <TicketSection title="In progress" tickets={jira.inProgress} empty="Nothing in progress." />
-            <TicketSection title="To do" tickets={jira.toDo} empty="Nothing to do next." />
+            <TicketSection
+                title="In progress"
+                tickets={jira.inProgress}
+                agentTools={agentTools}
+                empty="Nothing in progress."
+            />
+            <TicketSection title="To do" tickets={jira.toDo} agentTools={agentTools} empty="Nothing to do next." />
 
             {trello === null ? (
                 <Text size="sm" className="mt-7 text-stone-500">
                     Add TRELLO_KEY, TRELLO_TOKEN and TRELLO_BOARDS to .env to see Trello cards here.
                 </Text>
             ) : (
-                trello.map((board) => <BoardSection key={board.url} board={board} />)
+                trello.map((board) => <BoardSection key={board.url} board={board} agentTools={agentTools} />)
             )}
         </>
     );
@@ -83,7 +91,17 @@ export default function Index({ jira, trello }: Props) {
 
 Index.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
 
-function TicketSection({ title, tickets, empty }: { title: string; tickets: Ticket[]; empty: string }) {
+function TicketSection({
+    title,
+    tickets,
+    agentTools,
+    empty,
+}: {
+    title: string;
+    tickets: Ticket[];
+    agentTools: AgentTool[];
+    empty: string;
+}) {
     return (
         <Section title={title} count={tickets.length} empty={empty}>
             {tickets.map((ticket) => (
@@ -94,14 +112,16 @@ function TicketSection({ title, tickets, empty }: { title: string; tickets: Tick
                     title={ticket.summary}
                     status={ticket.status}
                     isProblem={ticket.isBlocked}
+                    source="jira"
                     links={ticket}
+                    agentTools={agentTools}
                 />
             ))}
         </Section>
     );
 }
 
-function BoardSection({ board }: { board: Board }) {
+function BoardSection({ board, agentTools }: { board: Board; agentTools: AgentTool[] }) {
     return (
         <Section
             title={
@@ -119,7 +139,9 @@ function BoardSection({ board }: { board: Board }) {
                     url={card.url}
                     title={card.name}
                     status={card.list}
+                    source="trello"
                     links={card}
+                    agentTools={agentTools}
                 />
             ))}
         </Section>
@@ -157,10 +179,12 @@ interface TaskProps {
     title: string;
     status: string;
     isProblem?: boolean;
+    source: 'jira' | 'trello';
     links: Links;
+    agentTools: AgentTool[];
 }
 
-function Task({ label, url, title, status, isProblem = false, links }: TaskProps) {
+function Task({ label, url, title, status, isProblem = false, source, links, agentTools }: TaskProps) {
     return (
         <li className="text-[13px]">
             <div className="flex items-center gap-2.5 px-3 py-[9px]">
@@ -187,6 +211,13 @@ function Task({ label, url, title, status, isProblem = false, links }: TaskProps
                 <span className={`text-xs whitespace-nowrap ${isProblem ? 'text-[#f53003]' : 'text-stone-500'}`}>
                     {status}
                 </span>
+                {links.agentProject && (
+                    <StartAgentMenu
+                        href={`/tasks/${label}/agents`}
+                        agentTools={agentTools}
+                        data={{ source, project: links.agentProject, title, url }}
+                    />
+                )}
             </div>
 
             {links.pullRequests.map((pull) => (

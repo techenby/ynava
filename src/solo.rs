@@ -114,11 +114,16 @@ pub async fn agent_tools() -> laravel::Result<Vec<AgentTool>> {
     Ok(agents.agent_tools.into_iter().filter(|tool| tool.enabled).collect())
 }
 
-pub async fn start_agent(project_id: u64, agent_tool_id: u64) -> laravel::Result<()> {
+/// Start an agent in a project, optionally with a name and a first message.
+pub async fn start_agent(
+    project_id: u64,
+    agent_tool_id: u64,
+    name: Option<&str>,
+    prompt: Option<&str>,
+) -> laravel::Result<()> {
     let project_id = project_id.to_string();
     let agent_tool_id = agent_tool_id.to_string();
-
-    solo::<serde_json::Value>(&[
+    let mut arguments = vec![
         "processes",
         "spawn",
         "--project-id",
@@ -127,10 +132,34 @@ pub async fn start_agent(project_id: u64, agent_tool_id: u64) -> laravel::Result
         "agent",
         "--agent-tool-id",
         &agent_tool_id,
-    ])
-    .await?;
+    ];
+    if let Some(name) = name {
+        arguments.extend(["--name", name]);
+    }
+    if let Some(prompt) = prompt {
+        arguments.extend(["--arg", prompt]);
+    }
+
+    solo::<serde_json::Value>(&arguments).await?;
 
     Ok(())
+}
+
+/// The ID of the project with this name, or this display name, in any case.
+pub async fn project_named(name: &str) -> laravel::Result<Option<u64>> {
+    let projects: Projects = solo(&["projects", "list", "--limit", "200"]).await?;
+
+    Ok(projects
+        .projects
+        .into_iter()
+        .find(|project| {
+            project.name.eq_ignore_ascii_case(name)
+                || project
+                    .display_name
+                    .as_deref()
+                    .is_some_and(|display| display.eq_ignore_ascii_case(name))
+        })
+        .map(|project| project.id))
 }
 
 async fn solo<T: DeserializeOwned>(arguments: &[&str]) -> laravel::Result<T> {

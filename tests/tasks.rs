@@ -15,6 +15,7 @@ fn with_trello() -> Application {
         .with_env("TRELLO_KEY", "key")
         .with_env("TRELLO_TOKEN", "token")
         .with_env("TRELLO_BOARDS", "abc123, def456")
+        .with_env("SOLO_PROJECTS", "AC:monorepo, sunnyhome:sunny")
         .create()
 }
 
@@ -52,6 +53,7 @@ async fn tasks_list_the_open_unfinished_cards_on_my_trello_boards_in_column_orde
             "api.trello.com/1/boards/abc123*",
             json!({
                 "name": "SunnyHome",
+                "shortLink": "abc123",
                 "url": "https://trello.com/b/abc123/sunnyhome",
                 "lists": [
                     { "id": "doing", "name": "Doing" },
@@ -68,7 +70,7 @@ async fn tasks_list_the_open_unfinished_cards_on_my_trello_boards_in_column_orde
         )
         .with(
             "api.trello.com/1/boards/def456*",
-            json!({ "name": "Uke or Puke", "url": "https://trello.com/b/def456/uke", "lists": [], "cards": [] }),
+            json!({ "name": "Uke or Puke", "shortLink": "def456", "url": "https://trello.com/b/def456/uke", "lists": [], "cards": [] }),
         );
 
     app.get("/tasks")
@@ -80,6 +82,7 @@ async fn tasks_list_the_open_unfinished_cards_on_my_trello_boards_in_column_orde
         .equals("trello.0.cards.0.number", 3)
         .equals("trello.0.cards.0.list", "Doing")
         .equals("trello.0.cards.1.name", "Dark mode")
+        .equals("trello.0.cards.0.agentProject", "sunny")
         .equals("trello.1.name", "Uke or Puke");
 }
 
@@ -100,6 +103,7 @@ async fn tasks_show_the_pull_requests_and_agents_that_name_them(app: Application
         "api.trello.com/1/boards/*",
         json!({
             "name": "SunnyHome",
+            "shortLink": "abc123",
             "url": "https://trello.com/b/abc123/sunnyhome",
             "lists": [{ "id": "doing", "name": "Doing" }],
             "cards": [card(3, "Newsletter opt-in", "doing")],
@@ -124,6 +128,85 @@ async fn tasks_show_the_pull_requests_and_agents_that_name_them(app: Application
             "trello.0.cards.0.agents",
             json!([{ "name": "A: T-3/#307", "project": "sunny" }]),
         );
+}
+
+#[laravel::test]
+async fn starting_an_agent_on_a_task_names_it_and_briefs_it(app: Application) {
+    let processes = process::fake()
+        .with(
+            "solo projects list *",
+            json!({ "ok": true, "data": { "projects": [
+                { "id": 5, "workspaceId": 2, "name": "monorepo", "displayName": null },
+            ] } })
+            .to_string(),
+        )
+        .with("solo processes spawn *", json!({ "ok": true, "data": {} }).to_string())
+        .prevent_stray_processes();
+
+    app.post("/tasks/AC-184/agents")
+        .from("/tasks")
+        .form([
+            ("agent_tool_id", "3"),
+            ("source", "jira"),
+            ("project", "Monorepo"),
+            ("title", "Define document expiration options"),
+            ("url", "https://vaniamgroup-team.atlassian.net/browse/AC-184"),
+        ])
+        .await
+        .assert_redirect_back_without_errors();
+
+    processes.assert_ran_where(|process| {
+        let arguments: Vec<String> = process
+            .arguments()
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect();
+        if process.program() != "solo" || arguments.get(1).map(String::as_str) != Some("spawn") {
+            return false;
+        }
+        let prompt = &arguments[arguments.len() - 2];
+
+        arguments[..8]
+            == [
+                "processes",
+                "spawn",
+                "--project-id",
+                "5",
+                "--kind",
+                "agent",
+                "--agent-tool-id",
+                "3",
+            ]
+            && arguments[8..10] == ["--name", "A: AC-184"]
+            && prompt.starts_with("Work on Jira ticket AC-184: Define document expiration options\n")
+            && prompt.contains("https://vaniamgroup-team.atlassian.net/browse/AC-184")
+            && prompt.contains(r#"branch whose name starts with "ac-184-""#)
+            && prompt.contains(r#"rename this Solo process to "A: AC-184/#<pull request number>""#)
+    });
+}
+
+#[laravel::test]
+async fn starting_an_agent_in_a_project_solo_doesnt_have_sends_me_back(app: Application) {
+    let processes = process::fake()
+        .with(
+            "solo projects list *",
+            json!({ "ok": true, "data": { "projects": [] } }).to_string(),
+        )
+        .prevent_stray_processes();
+
+    app.post("/tasks/AC-184/agents")
+        .from("/tasks")
+        .form([
+            ("agent_tool_id", "3"),
+            ("source", "jira"),
+            ("project", "nowhere"),
+            ("title", "Define document expiration options"),
+            ("url", "https://vaniamgroup-team.atlassian.net/browse/AC-184"),
+        ])
+        .await
+        .assert_redirect_back_with_errors(&["project"]);
+
+    processes.assert_not_ran("solo processes spawn *");
 }
 
 /// Fakes the `jira`, `gh` and `solo` CLIs: two Jira tickets in progress, these pull requests, and these processes.
@@ -152,6 +235,11 @@ fn fake_tools(pulls: Value, processes: Value) -> process::ProcessFake {
         .with(
             "solo processes list *",
             json!({ "ok": true, "data": { "processes": processes } }).to_string(),
+        )
+        .with(
+            "solo agents list *",
+            json!({ "ok": true, "data": { "agentTools": [{ "id": 3, "name": "Claude", "enabled": true }] } })
+                .to_string(),
         )
         .prevent_stray_processes()
 }
