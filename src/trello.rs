@@ -69,7 +69,12 @@ struct TrelloBoard {
 
 impl TrelloBoard {
     fn into_board(self) -> Board {
-        let lists = self.lists;
+        // Finished cards stay on a board in its "Done" list; they aren't tasks any more.
+        let lists: Vec<List> = self
+            .lists
+            .into_iter()
+            .filter(|list| !list.name.trim().eq_ignore_ascii_case("done"))
+            .collect();
         let mut cards: Vec<(usize, Card)> = self
             .cards
             .into_iter()

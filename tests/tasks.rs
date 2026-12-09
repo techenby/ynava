@@ -45,7 +45,7 @@ async fn tasks_list_my_jira_tickets_by_whether_theyre_started(app: Application) 
 }
 
 #[laravel::test(app = with_trello)]
-async fn tasks_list_the_open_cards_on_my_trello_boards_in_column_order(app: Application) {
+async fn tasks_list_the_open_unfinished_cards_on_my_trello_boards_in_column_order(app: Application) {
     let _processes = fake_jira();
     let _http = client::fake()
         .with(
@@ -53,11 +53,16 @@ async fn tasks_list_the_open_cards_on_my_trello_boards_in_column_order(app: Appl
             json!({
                 "name": "SunnyHome",
                 "url": "https://trello.com/b/abc123/sunnyhome",
-                "lists": [{ "id": "doing", "name": "Doing" }, { "id": "next", "name": "Up next" }],
+                "lists": [
+                    { "id": "doing", "name": "Doing" },
+                    { "id": "next", "name": "Up next" },
+                    { "id": "done", "name": "Done" },
+                ],
                 "cards": [
                     card(7, "Dark mode", "next"),
                     card(3, "Newsletter opt-in", "doing"),
                     card(9, "Archived list card", "archived"),
+                    card(5, "Shipped already", "done"),
                 ],
             }),
         )
