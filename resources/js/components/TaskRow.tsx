@@ -39,7 +39,8 @@ export default function TaskRow({
     links,
     agentTools = [],
 }: Props) {
-    const canStartAgent = Boolean(links.agentProject && source && agentTools.length > 0);
+    // One agent per task: while one is running, there's nothing to start.
+    const canStartAgent = Boolean(links.agentProject && source && agentTools.length > 0 && links.agents.length === 0);
 
     return (
         <li className="group/row text-[13px]">
