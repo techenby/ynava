@@ -187,7 +187,7 @@ interface TaskProps {
 function Task({ label, url, title, status, isProblem = false, source, links, agentTools }: TaskProps) {
     return (
         <li className="text-[13px]">
-            <div className="flex items-center gap-2.5 px-3 py-[9px]">
+            <div className="group/row flex items-center gap-2.5 px-3 py-[9px]">
                 <a
                     href={url}
                     target="_blank"

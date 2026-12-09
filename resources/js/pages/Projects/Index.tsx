@@ -69,7 +69,7 @@ function ProjectRow({ project, agentTools }: { project: Project; agentTools: Age
     const running = project.processes.map((process) => process.name).join(' · ');
 
     return (
-        <li className="flex items-center gap-2.5 px-3 py-[9px] text-[13px]">
+        <li className="group/row flex items-center gap-2.5 px-3 py-[9px] text-[13px]">
             <span className="text-sm font-semibold">{project.name}</span>
             <span className="min-w-0 truncate text-xs text-stone-500">{running && `Running ${running}`}</span>
             <span className="flex-1" />
