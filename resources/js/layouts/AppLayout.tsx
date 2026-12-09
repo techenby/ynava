@@ -1,0 +1,38 @@
+import { FolderIcon, InboxIcon } from '@fluxui-dev/react/icons';
+import { Link, usePage } from '@inertiajs/react';
+import type { ComponentType, ReactNode } from 'react';
+
+const sections: { href: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
+    { href: '/reviews', label: 'Reviews', icon: InboxIcon },
+    { href: '/projects', label: 'Projects', icon: FolderIcon },
+];
+
+export default function AppLayout({ children }: { children: ReactNode }) {
+    const { url } = usePage();
+
+    return (
+        <div className="flex min-h-screen bg-stone-50 text-stone-900">
+            <nav className="flex w-[72px] flex-none flex-col items-center gap-2.5 border-r border-stone-200 bg-white py-3.5">
+                {sections.map(({ href, label, icon: Icon }) => {
+                    const active = url.startsWith(href);
+
+                    return (
+                        <Link
+                            key={href}
+                            href={href}
+                            title={label}
+                            aria-current={active ? 'page' : undefined}
+                            className={`grid size-10 place-items-center rounded-[10px] ${
+                                active ? 'bg-stone-900 text-white' : 'text-stone-500 hover:bg-stone-100'
+                            }`}
+                        >
+                            <Icon className="size-5" />
+                        </Link>
+                    );
+                })}
+            </nav>
+
+            <main className="mx-auto w-full max-w-[920px] px-5 pt-6 pb-12">{children}</main>
+        </div>
+    );
+}

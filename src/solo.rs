@@ -1,0 +1,154 @@
+use laravel::process;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// Solo's CLI doesn't list workspaces, so they are named here, in the order Solo shows them.
+const WORKSPACES: &[(u64, &str)] = &[(1, "TechEnby"), (2, "Tighten"), (3, "NativePHP")];
+
+#[derive(Debug, Serialize)]
+pub struct Workspace {
+    pub id: u64,
+    pub name: String,
+    pub projects: Vec<Project>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub id: u64,
+    #[serde(skip_serializing)]
+    workspace_id: u64,
+    pub name: String,
+    #[serde(skip_serializing)]
+    display_name: Option<String>,
+    #[serde(default)]
+    pub processes: Vec<Process>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Process {
+    pub id: u64,
+    pub name: String,
+    pub kind: String,
+    #[serde(skip_serializing)]
+    project_id: u64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AgentTool {
+    pub id: u64,
+    pub name: String,
+    #[serde(skip_serializing)]
+    enabled: bool,
+}
+
+/// Solo's projects by workspace, each with the processes running in it.
+pub async fn workspaces() -> laravel::Result<Vec<Workspace>> {
+    let (projects, processes): (Projects, Processes) = tokio::try_join!(
+        solo(&["projects", "list", "--limit", "200"]),
+        solo(&["processes", "list", "--status", "running", "--limit", "200"]),
+    )?;
+
+    let mut projects = projects.projects;
+    for process in processes.processes {
+        if let Some(project) = projects.iter_mut().find(|project| project.id == process.project_id) {
+            project.processes.push(process);
+        }
+    }
+
+    let mut workspaces: Vec<Workspace> = Vec::new();
+    for mut project in projects {
+        if let Some(display_name) = project.display_name.take() {
+            project.name = display_name;
+        }
+
+        match workspaces
+            .iter_mut()
+            .find(|workspace| workspace.id == project.workspace_id)
+        {
+            Some(workspace) => workspace.projects.push(project),
+            None => workspaces.push(Workspace {
+                id: project.workspace_id,
+                name: workspace_name(project.workspace_id),
+                projects: vec![project],
+            }),
+        }
+    }
+
+    workspaces.sort_by_key(|workspace| workspace_position(workspace.id));
+    for workspace in &mut workspaces {
+        workspace.projects.sort_by_key(|project| project.name.to_lowercase());
+    }
+
+    Ok(workspaces)
+}
+
+/// The agents Solo can start, such as Claude or Codex.
+pub async fn agent_tools() -> laravel::Result<Vec<AgentTool>> {
+    let agents: Agents = solo(&["agents", "list"]).await?;
+
+    Ok(agents.agent_tools.into_iter().filter(|tool| tool.enabled).collect())
+}
+
+pub async fn start_agent(project_id: u64, agent_tool_id: u64) -> laravel::Result<()> {
+    let project_id = project_id.to_string();
+    let agent_tool_id = agent_tool_id.to_string();
+
+    solo::<serde_json::Value>(&[
+        "processes",
+        "spawn",
+        "--project-id",
+        &project_id,
+        "--kind",
+        "agent",
+        "--agent-tool-id",
+        &agent_tool_id,
+    ])
+    .await?;
+
+    Ok(())
+}
+
+async fn solo<T: DeserializeOwned>(arguments: &[&str]) -> laravel::Result<T> {
+    let command = ["solo"].iter().chain(arguments).chain(&["--json"]).copied();
+    let result = process::run(command).await?.ensure_successful()?;
+    let response: Response<T> = serde_json::from_str(&result.output())?;
+
+    Ok(response.data)
+}
+
+fn workspace_name(id: u64) -> String {
+    WORKSPACES
+        .iter()
+        .find(|(workspace, _)| *workspace == id)
+        .map_or_else(|| format!("Workspace {id}"), |(_, name)| (*name).to_owned())
+}
+
+fn workspace_position(id: u64) -> usize {
+    WORKSPACES
+        .iter()
+        .position(|(workspace, _)| *workspace == id)
+        .unwrap_or(WORKSPACES.len())
+}
+
+#[derive(Deserialize)]
+struct Response<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct Projects {
+    projects: Vec<Project>,
+}
+
+#[derive(Deserialize)]
+struct Processes {
+    processes: Vec<Process>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Agents {
+    agent_tools: Vec<AgentTool>,
+}

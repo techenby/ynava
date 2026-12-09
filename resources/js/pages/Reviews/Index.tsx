@@ -1,6 +1,9 @@
 import { Avatar, Heading, Text } from '@fluxui-dev/react';
 import { ExclamationCircleIcon } from '@fluxui-dev/react/icons';
 import { Head } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+import AppLayout from '../../layouts/AppLayout';
 
 interface Review {
     repository: string;
@@ -25,41 +28,39 @@ export default function Index({ reviews }: Props) {
         <>
             <Head title="Reviews" />
 
-            <div className="min-h-screen bg-stone-50 text-stone-900">
-                <main className="mx-auto max-w-[920px] px-5 pt-6 pb-12">
-                    <header>
-                        <Heading level={1} className="text-[22px] font-bold text-stone-900">
-                            Reviews
-                        </Heading>
-                        <Text size="sm" className="mt-1 text-stone-500">
-                            {count(reviews.length, 'PR')}
-                            {updated > 0 && (
-                                <>
-                                    {' · '}
-                                    <span className="text-[#f53003]">{updated} changed since your review</span>
-                                </>
-                            )}
-                        </Text>
-                    </header>
+            <header>
+                <Heading level={1} className="text-[22px] font-bold text-stone-900">
+                    Reviews
+                </Heading>
+                <Text size="sm" className="mt-1 text-stone-500">
+                    {count(reviews.length, 'PR')}
+                    {updated > 0 && (
+                        <>
+                            {' · '}
+                            <span className="text-[#f53003]">{updated} changed since your review</span>
+                        </>
+                    )}
+                </Text>
+            </header>
 
-                    <h2 className="mt-7 mb-2.5 flex items-center gap-1.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
-                        <ExclamationCircleIcon className="size-[15px] text-[#f53003]" />
-                        Needs your review
-                        <span className="font-normal tracking-normal">{reviews.length}</span>
-                    </h2>
+            <h2 className="mt-7 mb-2.5 flex items-center gap-1.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
+                <ExclamationCircleIcon className="size-[15px] text-[#f53003]" />
+                Needs your review
+                <span className="font-normal tracking-normal">{reviews.length}</span>
+            </h2>
 
-                    <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
-                        {reviews.length === 0 ? (
-                            <li className="px-3 py-2.5 text-sm text-stone-500">Nothing needs your review.</li>
-                        ) : (
-                            reviews.map((review) => <ReviewRow key={review.url} review={review} />)
-                        )}
-                    </ul>
-                </main>
-            </div>
+            <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
+                {reviews.length === 0 ? (
+                    <li className="px-3 py-2.5 text-sm text-stone-500">Nothing needs your review.</li>
+                ) : (
+                    reviews.map((review) => <ReviewRow key={review.url} review={review} />)
+                )}
+            </ul>
         </>
     );
 }
+
+Index.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
 
 function ReviewRow({ review }: { review: Review }) {
     return (

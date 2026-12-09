@@ -9,6 +9,7 @@ pub mod reviews;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod solo;
 pub mod testing;
 
 pub use app::{configure, create};
