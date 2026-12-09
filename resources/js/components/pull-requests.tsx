@@ -32,17 +32,17 @@ export function Statuses({ statuses }: { statuses: Status[] }) {
     );
 }
 
-export function PullRequestIcon() {
+export function PullRequestIcon({ className = 'size-3.5 flex-none text-stone-500', strokeWidth = 2 }) {
     return (
         <svg
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
-            className="size-3.5 flex-none text-stone-500"
+            className={className}
         >
             <circle cx="18" cy="18" r="3" />
             <circle cx="6" cy="6" r="3" />
@@ -50,6 +50,35 @@ export function PullRequestIcon() {
             <line x1="6" x2="6" y1="9" y2="21" />
         </svg>
     );
+}
+
+/** A draft pull request: the same shape, with a dashed stem for the part not yet ready. */
+export function DraftPullRequestIcon({ className = 'size-3.5 flex-none text-stone-500' }) {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className={className}
+        >
+            <circle cx="18" cy="18" r="3" />
+            <circle cx="6" cy="6" r="3" />
+            <path d="M18 6V5" />
+            <path d="M18 11v-1" />
+            <line x1="6" x2="6" y1="9" y2="21" />
+        </svg>
+    );
+}
+
+/** The pull request's title without the task key it starts with, like "AC-184: ", when it's shown under that task. */
+export function withoutKey(title: string, key: string): string {
+    const prefix = new RegExp(`^\\s*\\[?${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]?\\s*[:\\-–—]?\\s*`, 'i');
+
+    return title.replace(prefix, '') || title;
 }
 
 export function repositoryName(repository: string): string {

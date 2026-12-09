@@ -27,6 +27,7 @@ pub struct PendingReview {
     pub review_url: String,
     pub author: Option<String>,
     pub is_draft: bool,
+    pub is_personal: bool,
     pub updated_at: String,
     pub reason: Reason,
 }
@@ -144,6 +145,7 @@ impl Pull {
         };
 
         PendingReview {
+            is_personal: crate::pull_requests::is_personal(&self.repository.name_with_owner),
             repository: self.repository.name_with_owner,
             number: self.number,
             title: self.title,

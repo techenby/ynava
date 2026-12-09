@@ -61,6 +61,11 @@ async fn home_puts_what_needs_me_first_and_whats_under_way_after(app: Applicatio
             ] } })
             .to_string(),
         )
+        .with(
+            "solo agents list *",
+            json!({ "ok": true, "data": { "agentTools": [{ "id": 3, "name": "Claude", "command": "claude", "enabled": true }] } })
+                .to_string(),
+        )
         .prevent_stray_processes();
 
     app.get("/")
@@ -68,24 +73,27 @@ async fn home_puts_what_needs_me_first_and_whats_under_way_after(app: Applicatio
         .assert_inertia()
         .component("Home")
         .has_count("attention", 4)
-        .equals("attention.0.label", "app #400")
-        .equals("attention.0.signal.label", "Review requested")
-        .equals("attention.0.action.label", "Review")
+        .equals("attention.0.kind", "task")
+        .equals("attention.0.label", "AC-191")
+        .equals("attention.0.action.label", "Open in Jira")
         .equals("attention.1.label", "app #10")
         .equals(
             "attention.1.signal",
             json!({ "label": "Merge conflicts · Checks failing", "tone": "problem" }),
         )
         .equals("attention.1.action.label", "View checks")
-        .equals("attention.2.label", "app #11")
+        .equals("attention.1.author", Value::Null)
+        .equals("attention.2.label", "app #400")
+        .equals("attention.2.signal.label", "Review requested")
+        .equals("attention.2.author", "someone")
+        .equals("attention.3.label", "app #11")
         .equals(
-            "attention.2.signal",
+            "attention.3.signal",
             json!({ "label": "Ready to merge", "tone": "ready" }),
         )
-        .equals("attention.3.kind", "task")
-        .equals("attention.3.label", "AC-191")
         .has_count("underway", 1)
         .equals("underway.0.key", "AC-184")
+        .equals("underway.0.source", "jira")
         .equals("underway.0.pullRequests.0.number", 343)
         .equals("underway.0.agents.0.name", "M: AC-184/#343")
         .equals("notices", json!([]));

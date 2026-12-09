@@ -1,5 +1,6 @@
 use laravel::process;
 use laravel::testing::prelude::*;
+use serde_json::Value;
 
 #[laravel::test]
 async fn projects_are_grouped_by_workspace_with_their_running_processes(app: Application) {
@@ -102,4 +103,69 @@ async fn projects_say_when_solo_isnt_installed(app: Application) {
         .assert_inertia()
         .equals("workspaces", json!({ "error": "Solo isn't installed on this Mac." }))
         .has_count("agentTools", 0);
+}
+
+fn without_trello() -> Application {
+    app::testing::configure()
+        .with_env("TRELLO_KEY", "")
+        .with_env("TRELLO_TOKEN", "")
+        .create()
+}
+
+#[laravel::test(app = without_trello)]
+async fn running_agents_say_what_theyre_working_on(app: Application) {
+    let _processes = process::fake()
+        .with(
+            "solo projects list *",
+            solo(json!({ "projects": [project(5, 2, "monorepo", None), project(47, 2, "ynava", None)] })),
+        )
+        .with(
+            "solo processes list *",
+            solo(json!({ "processes": [
+                { "id": 1, "name": "M: AC-184/#343", "kind": "agent", "status": "running", "projectId": 5 },
+                { "id": 2, "name": "AC-184 full suite", "kind": "command", "status": "running", "projectId": 5 },
+                { "id": 3, "name": "Claude", "kind": "agent", "status": "running", "projectId": 47 },
+            ] })),
+        )
+        .with("solo agents list *", solo(json!({ "agentTools": [] })))
+        .with("git -C /Users/techenby/Sites/monorepo *", "git@github.com:Vaniam-Group/monorepo.git\n")
+        .with("git -C *", process::result().exit_code(2))
+        .with("jira issue list *", |process: &laravel::process::Invocation| {
+            if process.arguments()[3].to_string_lossy().ends_with(r#""In Progress""#) {
+                process::result().output(
+                    json!([{ "key": "AC-184", "fields": { "summary": "Define document expiration", "status": { "name": "BA Review" } } }])
+                        .to_string(),
+                )
+            } else {
+                process::result().error_output("No result found").exit_code(1)
+            }
+        })
+        .prevent_stray_processes();
+
+    app.get("/projects")
+        .await
+        .assert_inertia()
+        .equals("workspaces.0.projects.0.name", "monorepo")
+        .equals(
+            "workspaces.0.projects.0.repositoryUrl",
+            "https://github.com/Vaniam-Group/monorepo",
+        )
+        .equals(
+            "workspaces.0.projects.0.processes.0.title",
+            "Define document expiration",
+        )
+        .equals(
+            "workspaces.0.projects.0.processes.0.tasks",
+            json!([{ "key": "AC-184", "url": "https://vaniamgroup-team.atlassian.net/browse/AC-184" }]),
+        )
+        .equals(
+            "workspaces.0.projects.0.processes.0.pullRequest",
+            json!({ "label": "monorepo #343", "url": "https://github.com/Vaniam-Group/monorepo/pull/343" }),
+        )
+        .equals("workspaces.0.projects.0.processes.1.title", Value::Null)
+        .equals("workspaces.0.projects.0.processes.1.tasks.0.key", "AC-184")
+        .equals("workspaces.0.projects.0.processes.1.pullRequest", Value::Null)
+        .equals("workspaces.0.projects.1.repositoryUrl", Value::Null)
+        .equals("workspaces.0.projects.1.processes.0.title", Value::Null)
+        .has_count("workspaces.0.projects.1.processes.0.tasks", 0);
 }

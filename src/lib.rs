@@ -9,6 +9,7 @@ pub mod links;
 pub mod listeners;
 pub mod loaded;
 pub mod models;
+pub mod projects;
 pub mod pull_requests;
 pub mod reviews;
 pub mod routes;

@@ -29,6 +29,11 @@ pub struct PullRequest {
     pub branch: String,
     pub url: String,
     pub author: Option<String>,
+    pub is_draft: bool,
+    /// Whether it's in one of the user's personal repos rather than a work one.
+    pub is_personal: bool,
+    /// The agent working on it, such as "Claude", when a running agent's name points at it.
+    pub agent: Option<String>,
     pub updated_at: String,
     pub statuses: Vec<Status>,
 }
@@ -46,6 +51,13 @@ pub enum Tone {
     Neutral,
     Problem,
     Ready,
+}
+
+/// Whether a repo like "techenby/sunnyhome" is one of the user's personal ones.
+pub fn is_personal(repository: &str) -> bool {
+    repository
+        .split_once('/')
+        .is_some_and(|(owner, _)| owner.eq_ignore_ascii_case(PERSONAL_OWNER))
 }
 
 /// Open pull requests the signed-in GitHub user has to get merged: its own, and every one in its personal repos, that
@@ -196,12 +208,15 @@ impl Pull {
         let statuses = self.statuses();
 
         PullRequest {
+            is_personal: is_personal(&self.repository.name_with_owner),
             repository: self.repository.name_with_owner,
             number: self.number,
             title: self.title,
             branch: self.head_ref_name,
             url: self.url,
             author: self.author.map(|author| author.login),
+            is_draft: self.is_draft,
+            agent: None,
             updated_at: self.updated_at,
             statuses,
         }

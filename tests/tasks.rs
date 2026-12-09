@@ -65,6 +65,7 @@ async fn tasks_list_the_open_unfinished_cards_on_my_trello_boards_in_column_orde
                     card(3, "Newsletter opt-in", "doing"),
                     card(9, "Archived list card", "archived"),
                     card(5, "Shipped already", "done"),
+                    card(6, "---", "next"),
                 ],
             }),
         )
@@ -117,7 +118,7 @@ async fn tasks_show_the_pull_requests_and_agents_that_name_them(app: Application
         .equals("jira.inProgress.0.pullRequests.0.number", 343)
         .equals(
             "jira.inProgress.0.agents",
-            json!([{ "name": "M: AC-184/#343", "project": "monorepo" }]),
+            json!([{ "name": "M: AC-184/#343", "project": "monorepo", "tool": "Claude" }]),
         )
         .has_count("jira.inProgress.1.pullRequests", 1)
         .equals("jira.inProgress.1.pullRequests.0.number", 350)
@@ -126,7 +127,7 @@ async fn tasks_show_the_pull_requests_and_agents_that_name_them(app: Application
         .has_count("trello.0.cards.0.pullRequests", 0)
         .equals(
             "trello.0.cards.0.agents",
-            json!([{ "name": "A: T-3/#307", "project": "sunny" }]),
+            json!([{ "name": "A: T-3/#307", "project": "sunny", "tool": "Claude" }]),
         );
 }
 

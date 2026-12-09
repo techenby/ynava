@@ -157,6 +157,46 @@ async fn one_failing_github_search_leaves_the_other_section(app: Application) {
         .has_count("ownPullRequests", 0);
 }
 
+#[laravel::test]
+async fn own_pull_requests_name_the_agent_whose_name_points_at_them(app: Application) {
+    let own = json!({
+        "first": { "nodes": [own(307, "2026-12-08T10:00:00Z", Own::default())] },
+        "second": { "nodes": [own(31, "2026-12-08T09:00:00Z", Own::default())] },
+    });
+    let _processes = process::fake()
+        .with("gh api graphql *", move |process: &Invocation| {
+            let is_own = process
+                .arguments()
+                .iter()
+                .any(|argument| argument.to_string_lossy().starts_with("first=is:pr is:open archived:false author:@me"));
+            let data = if is_own { own.clone() } else { no_reviews() };
+
+            process::result().output(json!({ "data": data }).to_string())
+        })
+        .with(
+            "solo processes list *",
+            json!({ "ok": true, "data": { "processes": [
+                { "id": 1, "name": "A: T-128/#307", "kind": "agent", "command": "claude 'Work on Trello card T-128'", "projectId": 42, "projectName": "sunny" },
+            ] } })
+            .to_string(),
+        )
+        .with(
+            "solo agents list *",
+            json!({ "ok": true, "data": { "agentTools": [{ "id": 3, "name": "Claude", "command": "claude", "enabled": true }] } })
+                .to_string(),
+        )
+        .prevent_stray_processes();
+
+    app.get("/pull-requests")
+        .await
+        .assert_inertia()
+        .equals("ownPullRequests.0.number", 307)
+        .equals("ownPullRequests.0.agent", "Claude")
+        .equals("ownPullRequests.0.isPersonal", true)
+        .equals("ownPullRequests.1.number", 31)
+        .equals("ownPullRequests.1.agent", Value::Null);
+}
+
 /// Fakes the `gh` CLI, answering the review queue's query and the own pull requests' query.
 fn github(reviews: Value, own: Value) -> process::ProcessFake {
     process::fake()

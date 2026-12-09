@@ -21,6 +21,12 @@ pub struct Project {
     pub name: String,
     #[serde(skip_serializing)]
     display_name: Option<String>,
+    /// The project's folder on this Mac.
+    #[serde(skip_serializing, default)]
+    pub path: String,
+    /// Its repo on GitHub, when its folder's `origin` remote is there.
+    #[serde(default)]
+    pub repository_url: Option<String>,
     #[serde(default)]
     pub processes: Vec<Process>,
 }
@@ -35,6 +41,28 @@ pub struct Process {
     project_id: u64,
     #[serde(skip_serializing, default)]
     project_name: String,
+    #[serde(skip_serializing, default)]
+    command: String,
+    /// What it's working on, in words: the title of the first task its name points at.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The tasks its name points at, such as AC-30 and AC-190 for "A: AC-30/AC-190/#???".
+    #[serde(default)]
+    pub tasks: Vec<TaskReference>,
+    #[serde(default)]
+    pub pull_request: Option<PullRequestReference>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct TaskReference {
+    pub key: String,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct PullRequestReference {
+    pub label: String,
+    pub url: Option<String>,
 }
 
 /// An agent running in Solo, such as "M: AC-184/#343" in the monorepo project.
@@ -42,12 +70,16 @@ pub struct Process {
 pub struct Agent {
     pub name: String,
     pub project: String,
+    /// The agent tool it runs, such as "Claude".
+    pub tool: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct AgentTool {
     pub id: u64,
     pub name: String,
+    #[serde(skip_serializing, default)]
+    command: String,
     #[serde(skip_serializing)]
     enabled: bool,
 }
@@ -94,15 +126,29 @@ pub async fn workspaces() -> laravel::Result<Vec<Workspace>> {
 }
 
 pub async fn running_agents() -> laravel::Result<Vec<Agent>> {
-    let processes: Processes = solo(&["processes", "list", "--status", "running", "--limit", "200"]).await?;
+    let (processes, agents): (Processes, Agents) = tokio::try_join!(
+        solo(&["processes", "list", "--status", "running", "--limit", "200"]),
+        solo(&["agents", "list"]),
+    )?;
 
     Ok(processes
         .processes
         .into_iter()
         .filter(|process| process.kind == "agent")
-        .map(|process| Agent {
-            name: process.name,
-            project: process.project_name,
+        .map(|process| {
+            // Agents started with a first message run as `claude '<message>'`, so the program is the first word.
+            let program = process.command.split_whitespace().next().unwrap_or_default();
+            let tool = agents
+                .agent_tools
+                .iter()
+                .find(|tool| tool.command == program)
+                .map_or_else(|| program.to_owned(), |tool| tool.name.clone());
+
+            Agent {
+                tool,
+                name: process.name,
+                project: process.project_name,
+            }
         })
         .collect())
 }

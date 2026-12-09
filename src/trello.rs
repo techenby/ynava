@@ -90,6 +90,7 @@ impl TrelloBoard {
         let mut cards: Vec<(usize, Card)> = self
             .cards
             .into_iter()
+            .filter(|card| !is_divider(&card.name))
             .filter_map(|card| {
                 let position = lists.iter().position(|list| list.id == card.id_list)?;
 
@@ -133,4 +134,14 @@ struct TrelloCard {
     short_url: String,
     id_short: u64,
     id_list: String,
+}
+
+/// Cards like "---" only separate others in a list; they aren't tasks.
+fn is_divider(name: &str) -> bool {
+    let name = name.trim();
+
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|character| matches!(character, '-' | '—' | '–' | '=' | '_' | ' '))
 }

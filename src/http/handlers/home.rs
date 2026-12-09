@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
 
 use crate::loaded::Loaded;
 use crate::{home, jira, links, pull_requests, reviews, solo, trello};
@@ -52,6 +53,11 @@ pub async fn index() -> Page {
 
     inertia::render(
         "Home",
-        props! { attention => attention, underway => underway, notices => notices },
+        props! {
+            attention => attention,
+            underway => underway,
+            notices => notices,
+            loadedAt => laravel::now().format("%Y-%m-%dT%H:%M:%SZ"),
+        },
     )
 }

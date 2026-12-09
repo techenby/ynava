@@ -58,3 +58,27 @@ pub fn mentions(text: &str, key: &str) -> bool {
             && !after.is_some_and(|character| character.is_ascii_digit())
     })
 }
+
+/// The task keys a name points at, such as ["AC-30", "AC-190"] for "A: AC-30/AC-190/#???".
+pub fn keys_in(text: &str) -> Vec<String> {
+    text.split(|character: char| !character.is_ascii_alphanumeric() && character != '-')
+        .filter(|word| {
+            word.split_once('-').is_some_and(|(project, number)| {
+                !project.is_empty()
+                    && project.chars().all(|character| character.is_ascii_uppercase())
+                    && !number.is_empty()
+                    && number.chars().all(|character| character.is_ascii_digit())
+            })
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The pull request number a name points at, such as 343 for "M: AC-184/#343".
+pub fn pull_request_in(text: &str) -> Option<u64> {
+    text.split('#').skip(1).find_map(|after| {
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+
+        digits.parse().ok()
+    })
+}

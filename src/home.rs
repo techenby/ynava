@@ -4,6 +4,7 @@ use crate::jira::{Ticket, Tickets};
 use crate::links::Links;
 use crate::pull_requests::{PullRequest, Status, Tone};
 use crate::reviews::{PendingReview, Reason};
+use crate::tasks::Source;
 use crate::trello::Board;
 
 /// Something waiting on the user, from any source: a pull request or a task, with what's wrong and what to do.
@@ -17,6 +18,7 @@ pub struct Attention {
     pub url: String,
     pub signal: Status,
     pub action: Option<Action>,
+    /// Who's asking, on review requests only.
     pub author: Option<String>,
 }
 
@@ -37,6 +39,7 @@ pub struct Action {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Underway {
+    pub source: Source,
     pub key: String,
     pub title: String,
     pub url: String,
@@ -45,9 +48,15 @@ pub struct Underway {
     pub links: Links,
 }
 
-/// Reviews first, then the user's own pull requests that need fixing, then those ready to merge, then blocked tasks.
+/// Problems first (blocked tasks, the user's pull requests that need fixing, reviews with new work), then what's ready
+/// to go ahead (review requests, pull requests ready to merge).
 pub fn needs_attention(reviews: &[PendingReview], own: &[PullRequest], jira: Option<&Tickets>) -> Vec<Attention> {
-    let mut attention: Vec<Attention> = reviews.iter().map(review).collect();
+    let mut attention: Vec<Attention> = jira
+        .into_iter()
+        .flat_map(|tickets| &tickets.in_progress)
+        .filter(|ticket| ticket.is_blocked)
+        .map(blocked_ticket)
+        .collect();
 
     let problems = own.iter().filter(|pull| has_tone(pull, Tone::Problem));
     attention.extend(problems.map(|pull| {
@@ -68,6 +77,8 @@ pub fn needs_attention(reviews: &[PendingReview], own: &[PullRequest], jira: Opt
         )
     }));
 
+    attention.extend(reviews.iter().map(review));
+
     let ready = own.iter().filter(|pull| has_tone(pull, Tone::Ready));
     attention.extend(ready.map(|pull| {
         let signal = Status {
@@ -78,12 +89,8 @@ pub fn needs_attention(reviews: &[PendingReview], own: &[PullRequest], jira: Opt
         own_pull(pull, signal, ("Merge", pull.url.clone()))
     }));
 
-    let blocked = jira
-        .into_iter()
-        .flat_map(|tickets| &tickets.in_progress)
-        .filter(|ticket| ticket.is_blocked);
-    attention.extend(blocked.map(blocked_ticket));
-
+    // A stable sort, so each tier keeps the order above.
+    attention.sort_by_key(|item| item.signal.tone != Tone::Problem);
     attention
 }
 
@@ -95,6 +102,7 @@ pub fn underway(jira: Option<Tickets>, boards: Option<Vec<Board>>) -> Vec<Underw
         .filter(|ticket| !ticket.is_blocked);
     let mut underway: Vec<Underway> = tickets
         .map(|ticket| Underway {
+            source: Source::Jira,
             key: ticket.key,
             title: ticket.summary,
             url: ticket.url,
@@ -108,6 +116,7 @@ pub fn underway(jira: Option<Tickets>, boards: Option<Vec<Board>>) -> Vec<Underw
         cards
             .filter(|card| !card.links.pull_requests.is_empty() || !card.links.agents.is_empty())
             .map(|card| Underway {
+                source: Source::Trello,
                 key: card.key,
                 title: card.name,
                 url: card.url,
@@ -156,7 +165,7 @@ fn own_pull(pull: &PullRequest, signal: Status, (label, href): (&str, String)) -
             label: label.to_owned(),
             href,
         }),
-        author: pull.author.clone(),
+        author: None,
     }
 }
 
@@ -170,7 +179,10 @@ fn blocked_ticket(ticket: &Ticket) -> Attention {
             label: ticket.status.clone(),
             tone: Tone::Problem,
         },
-        action: None,
+        action: Some(Action {
+            label: "Open in Jira".to_owned(),
+            href: ticket.url.clone(),
+        }),
         author: None,
     }
 }

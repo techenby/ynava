@@ -1,10 +1,12 @@
-import { ClipboardDocumentCheckIcon, FolderIcon, HomeIcon, InboxIcon } from '@fluxui-dev/react/icons';
+import { ClipboardDocumentCheckIcon, FolderIcon, HomeIcon } from '@fluxui-dev/react/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { PullRequestIcon } from '../components/pull-requests';
+
 const sections: { href: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
     { href: '/', label: 'Home', icon: HomeIcon },
-    { href: '/pull-requests', label: 'Pull requests', icon: InboxIcon },
+    { href: '/pull-requests', label: 'Pull requests', icon: RailPullRequestIcon },
     { href: '/tasks', label: 'Tasks', icon: ClipboardDocumentCheckIcon },
     { href: '/projects', label: 'Projects', icon: FolderIcon },
 ];
@@ -37,4 +39,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <main className="mx-auto w-full max-w-[920px] px-5 pt-6 pb-12">{children}</main>
         </div>
     );
+}
+
+function RailPullRequestIcon({ className }: { className?: string }) {
+    return <PullRequestIcon className={`shrink-0 ${className ?? ''}`} strokeWidth={1.75} />;
 }
