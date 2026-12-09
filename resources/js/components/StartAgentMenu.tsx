@@ -14,6 +14,10 @@ interface Props {
 
 /** Shows while its row, marked `group/row`, is hovered, holds focus, or has the menu open. */
 export default function StartAgentMenu({ href, agentTools, data = {} }: Props) {
+    if (agentTools.length === 0) {
+        return null;
+    }
+
     return (
         <span className="flex-none opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
             <Dropdown align="end">

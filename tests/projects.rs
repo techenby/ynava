@@ -87,3 +87,19 @@ fn project(id: u64, workspace: u64, name: &str, display_name: Option<&str>) -> s
         "path": format!("/Users/techenby/Sites/{name}"),
     })
 }
+
+#[laravel::test]
+async fn projects_say_when_solo_isnt_installed(app: Application) {
+    let _processes = process::fake()
+        .with(
+            "solo *",
+            process::result().failed_to_start(std::io::ErrorKind::NotFound),
+        )
+        .prevent_stray_processes();
+
+    app.get("/projects")
+        .await
+        .assert_inertia()
+        .equals("workspaces", json!({ "error": "Solo isn't installed on this Mac." }))
+        .has_count("agentTools", 0);
+}

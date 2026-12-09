@@ -209,6 +209,45 @@ async fn starting_an_agent_in_a_project_solo_doesnt_have_sends_me_back(app: Appl
     processes.assert_not_ran("solo processes spawn *");
 }
 
+#[laravel::test(app = without_trello)]
+async fn tasks_still_show_when_jira_or_github_fail(app: Application) {
+    let _processes = process::fake()
+        .with(
+            "jira issue list *",
+            process::result()
+                .error_output("You are not logged in. Run jira init.\n")
+                .exit_code(1),
+        )
+        .with(
+            "gh api graphql *",
+            process::result()
+                .error_output("gh: To get started, run: gh auth login")
+                .exit_code(4),
+        )
+        .with(
+            "solo processes list *",
+            json!({ "ok": true, "data": { "processes": [] } }).to_string(),
+        )
+        .with(
+            "solo agents list *",
+            json!({ "ok": true, "data": { "agentTools": [] } }).to_string(),
+        )
+        .prevent_stray_processes();
+
+    app.get("/tasks")
+        .await
+        .assert_inertia()
+        .equals(
+            "jira",
+            json!({ "error": "Jira said: You are not logged in. Run jira init." }),
+        )
+        .equals("trello", Value::Null)
+        .equals(
+            "notices",
+            json!(["GitHub said: gh: To get started, run: gh auth login"]),
+        );
+}
+
 /// Fakes the `jira`, `gh` and `solo` CLIs: two Jira tickets in progress, these pull requests, and these processes.
 fn fake_tools(pulls: Value, processes: Value) -> process::ProcessFake {
     let in_progress = json!([

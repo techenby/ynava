@@ -1,12 +1,16 @@
 use laravel::inertia::{self, Page, props};
 
+use crate::loaded::Loaded;
 use crate::{pull_requests, reviews};
 
-pub async fn index() -> laravel::Result<Page> {
-    let (reviews, own) = tokio::try_join!(reviews::pending(), pull_requests::own())?;
+pub async fn index() -> Page {
+    let (reviews, own) = tokio::join!(reviews::pending(), pull_requests::own());
 
-    Ok(inertia::render(
+    inertia::render(
         "PullRequests/Index",
-        props! { reviews => reviews, ownPullRequests => own },
-    ))
+        props! {
+            reviews => Loaded::from("GitHub", reviews),
+            ownPullRequests => Loaded::from("GitHub", own),
+        },
+    )
 }

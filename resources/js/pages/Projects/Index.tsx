@@ -3,7 +3,9 @@ import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import StartAgentMenu, { type AgentTool } from '../../components/StartAgentMenu';
+import List from '../../components/List';
 import AppLayout from '../../layouts/AppLayout';
+import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
 
 interface Process {
     id: number;
@@ -24,11 +26,13 @@ interface Workspace {
 }
 
 interface Props {
-    workspaces: Workspace[];
+    workspaces: Loaded<Workspace[]>;
     agentTools: AgentTool[];
 }
 
-export default function Index({ workspaces, agentTools }: Props) {
+export default function Index({ agentTools, ...props }: Props) {
+    const workspaces = readyOr(props.workspaces, []);
+    const error = errorOf(props.workspaces);
     const projects = workspaces.flatMap((workspace) => workspace.projects);
     const agents = projects.flatMap((project) => project.processes).filter((process) => process.kind === 'agent');
 
@@ -45,6 +49,14 @@ export default function Index({ workspaces, agentTools }: Props) {
                 </Text>
             </header>
 
+            {error !== null && (
+                <div className="mt-7">
+                    <List empty="" error={error}>
+                        {[]}
+                    </List>
+                </div>
+            )}
+
             {workspaces.map((workspace) => (
                 <section key={workspace.id}>
                     <h2 className="mt-7 mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
@@ -52,11 +64,11 @@ export default function Index({ workspaces, agentTools }: Props) {
                         <span className="ml-1.5 font-normal tracking-normal">{workspace.projects.length}</span>
                     </h2>
 
-                    <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
+                    <List empty="No projects.">
                         {workspace.projects.map((project) => (
                             <ProjectRow key={project.id} project={project} agentTools={agentTools} />
                         ))}
-                    </ul>
+                    </List>
                 </section>
             ))}
         </>

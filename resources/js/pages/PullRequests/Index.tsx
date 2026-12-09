@@ -10,7 +10,9 @@ import {
     Statuses,
     repositoryName,
 } from '../../components/pull-requests';
+import List from '../../components/List';
 import AppLayout from '../../layouts/AppLayout';
+import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
 
 interface Review {
     repository: string;
@@ -25,11 +27,13 @@ interface Review {
 }
 
 interface Props {
-    reviews: Review[];
-    ownPullRequests: PullRequest[];
+    reviews: Loaded<Review[]>;
+    ownPullRequests: Loaded<PullRequest[]>;
 }
 
-export default function Index({ reviews, ownPullRequests }: Props) {
+export default function Index(props: Props) {
+    const reviews = readyOr(props.reviews, []);
+    const ownPullRequests = readyOr(props.ownPullRequests, []);
     const ready = ownPullRequests.filter((pull) => pull.statuses.some((status) => status.tone === 'ready')).length;
 
     return (
@@ -49,7 +53,7 @@ export default function Index({ reviews, ownPullRequests }: Props) {
             <SectionHeading count={reviews.length} attention={reviews.length > 0}>
                 Needs your review
             </SectionHeading>
-            <List empty="Nothing needs your review.">
+            <List empty="Nothing needs your review." error={errorOf(props.reviews)}>
                 {reviews.map((review) => (
                     <Row
                         key={review.url}
@@ -66,7 +70,7 @@ export default function Index({ reviews, ownPullRequests }: Props) {
             </List>
 
             <SectionHeading count={ownPullRequests.length}>Your PRs</SectionHeading>
-            <List empty="You have no open pull requests.">
+            <List empty="You have no open pull requests." error={errorOf(props.ownPullRequests)}>
                 {ownPullRequests.map((pull) => (
                     <Row
                         key={pull.url}
@@ -101,14 +105,6 @@ function SectionHeading({
             {children}
             <span className="font-normal tracking-normal">{count}</span>
         </h2>
-    );
-}
-
-function List({ empty, children }: { empty: string; children: ReactNode[] }) {
-    return (
-        <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
-            {children.length === 0 ? <li className="px-3 py-2.5 text-sm text-stone-500">{empty}</li> : children}
-        </ul>
     );
 }
 

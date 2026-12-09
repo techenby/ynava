@@ -132,6 +132,36 @@ async fn own_pull_requests_list_mine_and_my_personal_repos_with_their_status(app
     });
 }
 
+#[laravel::test]
+async fn one_failing_github_search_leaves_the_other_section(app: Application) {
+    let _processes = process::fake()
+        .with("gh api graphql *", |process: &Invocation| {
+            let is_own = process.arguments().iter().any(|argument| {
+                argument
+                    .to_string_lossy()
+                    .starts_with("first=is:pr is:open archived:false author:@me")
+            });
+
+            if is_own {
+                process::result().output(json!({ "data": no_own_pull_requests() }).to_string())
+            } else {
+                process::result()
+                    .error_output("HTTP 502: Bad Gateway (https://api.github.com/graphql)")
+                    .exit_code(1)
+            }
+        })
+        .prevent_stray_processes();
+
+    app.get("/pull-requests")
+        .await
+        .assert_inertia()
+        .equals(
+            "reviews",
+            json!({ "error": "GitHub said: HTTP 502: Bad Gateway (https://api.github.com/graphql)" }),
+        )
+        .has_count("ownPullRequests", 0);
+}
+
 /// Fakes the `gh` CLI, answering the review queue's query and the own pull requests' query.
 fn github(reviews: Value, own: Value) -> process::ProcessFake {
     process::fake()

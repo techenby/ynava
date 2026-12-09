@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 
 import { type PullRequest, PullRequestIcon, Statuses, repositoryName } from '../../components/pull-requests';
 import StartAgentMenu, { type AgentTool } from '../../components/StartAgentMenu';
+import List from '../../components/List';
 import AppLayout from '../../layouts/AppLayout';
+import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
 
 interface Agent {
     name: string;
@@ -40,15 +42,20 @@ interface Board {
 }
 
 interface Props {
-    jira: {
+    jira: Loaded<{
         inProgress: Ticket[];
         toDo: Ticket[];
-    };
-    trello: Board[] | null;
+    }>;
+    trello: Loaded<Board[] | null>;
     agentTools: AgentTool[];
+    notices: string[];
 }
 
-export default function Index({ jira, trello, agentTools }: Props) {
+export default function Index({ agentTools, notices, ...props }: Props) {
+    const jira = readyOr(props.jira, { inProgress: [], toDo: [] });
+    const jiraError = errorOf(props.jira);
+    const trelloError = errorOf(props.trello);
+    const trello = readyOr(props.trello, []);
     const blocked = jira.inProgress.filter((ticket) => ticket.isBlocked).length;
 
     return (
@@ -70,15 +77,38 @@ export default function Index({ jira, trello, agentTools }: Props) {
                 </Text>
             </header>
 
-            <TicketSection
-                title="In progress"
-                tickets={jira.inProgress}
-                agentTools={agentTools}
-                empty="Nothing in progress."
-            />
-            <TicketSection title="To do" tickets={jira.toDo} agentTools={agentTools} empty="Nothing to do next." />
+            {notices.map((notice) => (
+                <Text key={notice} size="sm" className="mt-3 text-[#f53003]">
+                    {notice} Links to PRs and agents, and starting agents, are unavailable until it's back.
+                </Text>
+            ))}
 
-            {trello === null ? (
+            {jiraError !== null ? (
+                <Section title="Jira" count={0} empty="" error={jiraError}>
+                    {[]}
+                </Section>
+            ) : (
+                <>
+                    <TicketSection
+                        title="In progress"
+                        tickets={jira.inProgress}
+                        agentTools={agentTools}
+                        empty="Nothing in progress."
+                    />
+                    <TicketSection
+                        title="To do"
+                        tickets={jira.toDo}
+                        agentTools={agentTools}
+                        empty="Nothing to do next."
+                    />
+                </>
+            )}
+
+            {trelloError !== null ? (
+                <Section title="Trello" count={0} empty="" error={trelloError}>
+                    {[]}
+                </Section>
+            ) : trello === null ? (
                 <Text size="sm" className="mt-7 text-stone-500">
                     Add TRELLO_KEY, TRELLO_TOKEN and TRELLO_BOARDS to .env to see Trello cards here.
                 </Text>
@@ -152,11 +182,13 @@ function Section({
     title,
     count,
     empty,
+    error = null,
     children,
 }: {
     title: ReactNode;
     count: number;
     empty: string;
+    error?: string | null;
     children: ReactNode[];
 }) {
     return (
@@ -166,9 +198,9 @@ function Section({
                 <span className="ml-1.5 font-normal tracking-normal">{count}</span>
             </h2>
 
-            <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
-                {children.length === 0 ? <li className="px-3 py-2.5 text-sm text-stone-500">{empty}</li> : children}
-            </ul>
+            <List empty={empty} error={error}>
+                {children}
+            </List>
         </section>
     );
 }

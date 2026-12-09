@@ -6,6 +6,7 @@ pub mod http;
 pub mod jira;
 pub mod links;
 pub mod listeners;
+pub mod loaded;
 pub mod models;
 pub mod pull_requests;
 pub mod reviews;
