@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ComponentType, ReactNode } from 'react';
 
 const sections: { href: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
-    { href: '/reviews', label: 'Reviews', icon: InboxIcon },
+    { href: '/pull-requests', label: 'Pull requests', icon: InboxIcon },
     { href: '/projects', label: 'Projects', icon: FolderIcon },
 ];
 
