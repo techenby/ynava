@@ -33,6 +33,13 @@ impl<T> Loaded<T> {
         }
     }
 
+    pub fn into_ready(self) -> Option<T> {
+        match self {
+            Self::Ready(data) => Some(data),
+            Self::Failed { .. } => None,
+        }
+    }
+
     pub fn error(&self) -> Option<&str> {
         match self {
             Self::Ready(_) => None,

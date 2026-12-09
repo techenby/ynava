@@ -2,7 +2,7 @@ use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 
 use crate::config::services::TaskProjects;
-use crate::links::Links;
+use crate::links;
 use crate::loaded::Loaded;
 use crate::{jira, pull_requests, solo, trello};
 
@@ -24,9 +24,15 @@ pub async fn index(projects: Section<TaskProjects>) -> Page {
     let running = agents.ready().map(Vec::as_slice).unwrap_or_default();
     let pulls = pulls.ready().map(Vec::as_slice).unwrap_or_default();
 
+    links::attach(
+        jira.ready_mut(),
+        trello.ready_mut().and_then(Option::as_mut),
+        pulls,
+        running,
+    );
+
     if let Some(jira) = jira.ready_mut() {
         for ticket in jira.in_progress.iter_mut().chain(&mut jira.to_do) {
-            ticket.links = Links::for_key(&ticket.key, pulls, running);
             ticket.agent_project = projects.for_source(&[ticket.project()]);
         }
     }
@@ -34,7 +40,6 @@ pub async fn index(projects: Section<TaskProjects>) -> Page {
         for board in boards {
             let agent_project = projects.for_source(&[&board.name, &board.short_link]);
             for card in &mut board.cards {
-                card.links = Links::for_key(&card.key, pulls, running);
                 card.agent_project = agent_project.clone();
             }
         }

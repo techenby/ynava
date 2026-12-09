@@ -1,7 +1,9 @@
 use serde::Serialize;
 
+use crate::jira::Tickets;
 use crate::pull_requests::PullRequest;
 use crate::solo::Agent;
+use crate::trello::Board;
 
 /// The open pull requests and running agents that name a task's key, like "AC-184".
 #[derive(Debug, Default, Serialize)]
@@ -26,6 +28,19 @@ impl Links {
                 .cloned()
                 .collect(),
         }
+    }
+}
+
+/// Give each Jira ticket and Trello card the pull requests and agents that name it.
+pub fn attach(jira: Option<&mut Tickets>, boards: Option<&mut Vec<Board>>, pulls: &[PullRequest], agents: &[Agent]) {
+    for ticket in jira
+        .into_iter()
+        .flat_map(|jira| jira.in_progress.iter_mut().chain(&mut jira.to_do))
+    {
+        ticket.links = Links::for_key(&ticket.key, pulls, agents);
+    }
+    for card in boards.into_iter().flatten().flat_map(|board| &mut board.cards) {
+        card.links = Links::for_key(&card.key, pulls, agents);
     }
 }
 

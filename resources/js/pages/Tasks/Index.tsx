@@ -2,22 +2,11 @@ import { Heading, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
-import { type PullRequest, PullRequestIcon, Statuses, repositoryName } from '../../components/pull-requests';
-import StartAgentMenu, { type AgentTool } from '../../components/StartAgentMenu';
+import { type AgentTool } from '../../components/StartAgentMenu';
+import TaskRow, { type Links } from '../../components/TaskRow';
 import List from '../../components/List';
 import AppLayout from '../../layouts/AppLayout';
 import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
-
-interface Agent {
-    name: string;
-    project: string;
-}
-
-interface Links {
-    pullRequests: PullRequest[];
-    agents: Agent[];
-    agentProject: string | null;
-}
 
 interface Ticket extends Links {
     key: string;
@@ -135,7 +124,7 @@ function TicketSection({
     return (
         <Section title={title} count={tickets.length} empty={empty}>
             {tickets.map((ticket) => (
-                <Task
+                <TaskRow
                     key={ticket.key}
                     label={ticket.key}
                     url={ticket.url}
@@ -163,7 +152,7 @@ function BoardSection({ board, agentTools }: { board: Board; agentTools: AgentTo
             empty="No open cards."
         >
             {board.cards.map((card) => (
-                <Task
+                <TaskRow
                     key={card.url}
                     label={card.key}
                     url={card.url}
@@ -202,67 +191,5 @@ function Section({
                 {children}
             </List>
         </section>
-    );
-}
-
-interface TaskProps {
-    label: string;
-    url: string;
-    title: string;
-    status: string;
-    isProblem?: boolean;
-    source: 'jira' | 'trello';
-    links: Links;
-    agentTools: AgentTool[];
-}
-
-function Task({ label, url, title, status, isProblem = false, source, links, agentTools }: TaskProps) {
-    return (
-        <li className="text-[13px]">
-            <div className="group/row flex items-center gap-2.5 px-3 py-[9px]">
-                <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-16 flex-none font-semibold whitespace-nowrap"
-                >
-                    {label}
-                </a>
-                <span className="min-w-0 truncate text-sm">{title}</span>
-                <span className="flex-1" />
-                {links.agents.map((agent) => (
-                    <span
-                        key={agent.name}
-                        title={`Running in ${agent.project}`}
-                        className="inline-flex flex-none items-center gap-1.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs whitespace-nowrap text-stone-500"
-                    >
-                        <span className="size-1.5 rounded-full bg-stone-900" />
-                        {agent.name}
-                    </span>
-                ))}
-                <span className={`text-xs whitespace-nowrap ${isProblem ? 'text-[#f53003]' : 'text-stone-500'}`}>
-                    {status}
-                </span>
-                {links.agentProject && (
-                    <StartAgentMenu
-                        href={`/tasks/${label}/agents`}
-                        agentTools={agentTools}
-                        data={{ source, project: links.agentProject, title, url }}
-                    />
-                )}
-            </div>
-
-            {links.pullRequests.map((pull) => (
-                <div key={pull.url} className="flex items-center gap-2.5 py-1.5 pr-3 pl-[86px]">
-                    <PullRequestIcon />
-                    <a href={pull.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-stone-500">
-                        {repositoryName(pull.repository)} #{pull.number}
-                    </a>
-                    <span className="min-w-0 truncate">{pull.title}</span>
-                    <span className="flex-1" />
-                    <Statuses statuses={pull.statuses} />
-                </div>
-            ))}
-        </li>
     );
 }

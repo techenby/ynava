@@ -4,11 +4,6 @@ use laravel::time::Timestamp;
 use serde_json::Value;
 
 #[laravel::test]
-async fn the_home_page_redirects_to_pull_requests(app: Application) {
-    app.get("/").await.assert_redirect_to("/pull-requests");
-}
-
-#[laravel::test]
 async fn reviews_list_requested_and_updated_pull_requests(app: Application) {
     let reviews = json!({
         "viewer": { "login": "techenby" },

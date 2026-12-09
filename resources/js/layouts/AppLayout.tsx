@@ -1,8 +1,9 @@
-import { ClipboardDocumentCheckIcon, FolderIcon, InboxIcon } from '@fluxui-dev/react/icons';
+import { ClipboardDocumentCheckIcon, FolderIcon, HomeIcon, InboxIcon } from '@fluxui-dev/react/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ComponentType, ReactNode } from 'react';
 
 const sections: { href: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
+    { href: '/', label: 'Home', icon: HomeIcon },
     { href: '/pull-requests', label: 'Pull requests', icon: InboxIcon },
     { href: '/tasks', label: 'Tasks', icon: ClipboardDocumentCheckIcon },
     { href: '/projects', label: 'Projects', icon: FolderIcon },
@@ -15,7 +16,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="flex min-h-screen bg-stone-50 text-stone-900">
             <nav className="sticky top-0 flex h-screen w-[72px] flex-none flex-col items-center gap-2.5 border-r border-stone-200 bg-white py-3.5">
                 {sections.map(({ href, label, icon: Icon }) => {
-                    const active = url.startsWith(href);
+                    const active = href === '/' ? url === '/' : url.startsWith(href);
 
                     return (
                         <Link
