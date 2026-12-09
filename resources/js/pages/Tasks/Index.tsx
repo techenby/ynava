@@ -2,9 +2,20 @@ import { Heading, Text } from '@fluxui-dev/react';
 import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import { type PullRequest, PullRequestIcon, Statuses, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
 
-interface Ticket {
+interface Agent {
+    name: string;
+    project: string;
+}
+
+interface Links {
+    pullRequests: PullRequest[];
+    agents: Agent[];
+}
+
+interface Ticket extends Links {
     key: string;
     summary: string;
     status: string;
@@ -12,7 +23,8 @@ interface Ticket {
     url: string;
 }
 
-interface Card {
+interface Card extends Links {
+    key: string;
     number: number;
     name: string;
     list: string;
@@ -55,8 +67,8 @@ export default function Index({ jira, trello }: Props) {
                 </Text>
             </header>
 
-            <Section title="In progress" tickets={jira.inProgress} empty="Nothing in progress." />
-            <Section title="To do" tickets={jira.toDo} empty="Nothing to do next." />
+            <TicketSection title="In progress" tickets={jira.inProgress} empty="Nothing in progress." />
+            <TicketSection title="To do" tickets={jira.toDo} empty="Nothing to do next." />
 
             {trello === null ? (
                 <Text size="sm" className="mt-7 text-stone-500">
@@ -71,74 +83,123 @@ export default function Index({ jira, trello }: Props) {
 
 Index.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
 
-function Section({ title, tickets, empty }: { title: string; tickets: Ticket[]; empty: string }) {
+function TicketSection({ title, tickets, empty }: { title: string; tickets: Ticket[]; empty: string }) {
     return (
-        <section>
-            <h2 className="mt-7 mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
-                {title}
-                <span className="ml-1.5 font-normal tracking-normal">{tickets.length}</span>
-            </h2>
-
-            <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
-                {tickets.length === 0 ? (
-                    <li className="px-3 py-2.5 text-sm text-stone-500">{empty}</li>
-                ) : (
-                    tickets.map((ticket) => (
-                        <li key={ticket.key} className="flex items-center gap-2.5 px-3 py-[9px] text-[13px]">
-                            <a
-                                href={ticket.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="w-16 flex-none font-semibold whitespace-nowrap"
-                            >
-                                {ticket.key}
-                            </a>
-                            <span className="min-w-0 truncate text-sm">{ticket.summary}</span>
-                            <span className="flex-1" />
-                            <span
-                                className={`text-xs whitespace-nowrap ${ticket.isBlocked ? 'text-[#f53003]' : 'text-stone-500'}`}
-                            >
-                                {ticket.status}
-                            </span>
-                        </li>
-                    ))
-                )}
-            </ul>
-        </section>
+        <Section title={title} count={tickets.length} empty={empty}>
+            {tickets.map((ticket) => (
+                <Task
+                    key={ticket.key}
+                    label={ticket.key}
+                    url={ticket.url}
+                    title={ticket.summary}
+                    status={ticket.status}
+                    isProblem={ticket.isBlocked}
+                    links={ticket}
+                />
+            ))}
+        </Section>
     );
 }
 
 function BoardSection({ board }: { board: Board }) {
     return (
-        <section>
-            <h2 className="mt-7 mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
+        <Section
+            title={
                 <a href={board.url} target="_blank" rel="noreferrer">
                     {board.name}
                 </a>
-                <span className="ml-1.5 font-normal tracking-normal">{board.cards.length}</span>
+            }
+            count={board.cards.length}
+            empty="No open cards."
+        >
+            {board.cards.map((card) => (
+                <Task
+                    key={card.url}
+                    label={card.key}
+                    url={card.url}
+                    title={card.name}
+                    status={card.list}
+                    links={card}
+                />
+            ))}
+        </Section>
+    );
+}
+
+function Section({
+    title,
+    count,
+    empty,
+    children,
+}: {
+    title: ReactNode;
+    count: number;
+    empty: string;
+    children: ReactNode[];
+}) {
+    return (
+        <section>
+            <h2 className="mt-7 mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
+                {title}
+                <span className="ml-1.5 font-normal tracking-normal">{count}</span>
             </h2>
 
             <ul className="divide-y divide-stone-200 rounded-[10px] border border-stone-200 bg-white">
-                {board.cards.length === 0 ? (
-                    <li className="px-3 py-2.5 text-sm text-stone-500">No open cards.</li>
-                ) : (
-                    board.cards.map((card) => (
-                        <li key={card.url} className="flex items-center gap-2.5 px-3 py-[9px] text-[13px]">
-                            <a
-                                href={card.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="w-16 flex-none font-semibold whitespace-nowrap"
-                            >
-                                #{card.number}
-                            </a>
-                            <span className="min-w-0 truncate text-sm">{card.name}</span>
-                            <span className="flex-1" />
-                            <span className="text-xs whitespace-nowrap text-stone-500">{card.list}</span>
-                        </li>
-                    ))
-                )}
+                {children.length === 0 ? <li className="px-3 py-2.5 text-sm text-stone-500">{empty}</li> : children}
             </ul>
         </section>
+    );
+}
+
+interface TaskProps {
+    label: string;
+    url: string;
+    title: string;
+    status: string;
+    isProblem?: boolean;
+    links: Links;
+}
+
+function Task({ label, url, title, status, isProblem = false, links }: TaskProps) {
+    return (
+        <li className="text-[13px]">
+            <div className="flex items-center gap-2.5 px-3 py-[9px]">
+                <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-16 flex-none font-semibold whitespace-nowrap"
+                >
+                    {label}
+                </a>
+                <span className="min-w-0 truncate text-sm">{title}</span>
+                <span className="flex-1" />
+                {links.agents.map((agent) => (
+                    <span
+                        key={agent.name}
+                        title={`Running in ${agent.project}`}
+                        className="inline-flex flex-none items-center gap-1.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs whitespace-nowrap text-stone-500"
+                    >
+                        <span className="size-1.5 rounded-full bg-stone-900" />
+                        {agent.name}
+                    </span>
+                ))}
+                <span className={`text-xs whitespace-nowrap ${isProblem ? 'text-[#f53003]' : 'text-stone-500'}`}>
+                    {status}
+                </span>
+            </div>
+
+            {links.pullRequests.map((pull) => (
+                <div key={pull.url} className="flex items-center gap-2.5 py-1.5 pr-3 pl-[86px]">
+                    <PullRequestIcon />
+                    <a href={pull.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-stone-500">
+                        {repositoryName(pull.repository)} #{pull.number}
+                    </a>
+                    <span className="min-w-0 truncate">{pull.title}</span>
+                    <span className="flex-1" />
+                    <Statuses statuses={pull.statuses} />
+                </div>
+            ))}
+        </li>
     );
 }

@@ -75,11 +75,11 @@ async fn own_pull_requests_list_mine_and_my_personal_repos_with_their_status(app
     app.travel_to("2026-12-08T12:00:00Z".parse::<Timestamp>().unwrap());
 
     let own = json!({
-        "mine": { "nodes": [
+        "first": { "nodes": [
             own(1, "2026-12-08T09:00:00Z", Own { merge_state: "DIRTY", checks: Some("FAILURE"), ..Own::default() }),
             own(2, "2026-12-08T10:00:00Z", Own { review: Some("CHANGES_REQUESTED"), approvals: 1, ..Own::default() }),
         ] },
-        "personal": { "nodes": [
+        "second": { "nodes": [
             own(2, "2026-12-08T10:00:00Z", Own { review: Some("CHANGES_REQUESTED"), approvals: 1, ..Own::default() }),
             own(3, "2026-12-08T11:00:00Z", Own { checks: Some("SUCCESS"), approvals: 2, ..Own::default() }),
             own(4, "2026-12-07T11:00:00Z", Own { draft: true, checks: Some("PENDING"), ..Own::default() }),
@@ -125,10 +125,10 @@ async fn own_pull_requests_list_mine_and_my_personal_repos_with_their_status(app
 
         arguments
             .iter()
-            .any(|argument| argument == "mine=is:pr is:open archived:false author:@me updated:>=2026-11-08")
+            .any(|argument| argument == "first=is:pr is:open archived:false author:@me updated:>=2026-11-08")
             && arguments
                 .iter()
-                .any(|argument| argument == "personal=is:pr is:open archived:false user:techenby updated:>=2026-11-08")
+                .any(|argument| argument == "second=is:pr is:open archived:false user:techenby updated:>=2026-11-08")
     });
 }
 
@@ -136,10 +136,11 @@ async fn own_pull_requests_list_mine_and_my_personal_repos_with_their_status(app
 fn github(reviews: Value, own: Value) -> process::ProcessFake {
     process::fake()
         .with("gh api graphql *", move |process: &Invocation| {
-            let is_own = process
-                .arguments()
-                .iter()
-                .any(|argument| argument.to_string_lossy().starts_with("mine="));
+            let is_own = process.arguments().iter().any(|argument| {
+                argument
+                    .to_string_lossy()
+                    .starts_with("first=is:pr is:open archived:false author:@me")
+            });
             let data = if is_own { own.clone() } else { reviews.clone() };
 
             process::result().output(json!({ "data": data }).to_string())
@@ -152,7 +153,7 @@ fn no_reviews() -> Value {
 }
 
 fn no_own_pull_requests() -> Value {
-    json!({ "mine": { "nodes": [] }, "personal": { "nodes": [] } })
+    json!({ "first": { "nodes": [] }, "second": { "nodes": [] } })
 }
 
 type Commit = (&'static str, &'static str, u32);
@@ -211,6 +212,7 @@ fn own(number: u64, updated_at: &str, state: Own) -> Value {
         "url": format!("https://github.com/techenby/app/pull/{number}"),
         "isDraft": state.draft,
         "updatedAt": updated_at,
+        "headRefName": format!("branch-{number}"),
         "mergeStateStatus": state.merge_state,
         "reviewDecision": state.review,
         "author": { "login": "agent" },

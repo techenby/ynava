@@ -3,12 +3,12 @@ use laravel::process;
 use serde::{Deserialize, Serialize};
 
 const QUERY: &str = r#"
-query($mine: String!, $personal: String!) {
-  mine: search(query: $mine, type: ISSUE, first: 50) { nodes { ...pull } }
-  personal: search(query: $personal, type: ISSUE, first: 50) { nodes { ...pull } }
+query($first: String!, $second: String!) {
+  first: search(query: $first, type: ISSUE, first: 50) { nodes { ...pull } }
+  second: search(query: $second, type: ISSUE, first: 50) { nodes { ...pull } }
 }
 fragment pull on PullRequest {
-  number title url isDraft updatedAt mergeStateStatus reviewDecision
+  number title url isDraft updatedAt mergeStateStatus reviewDecision headRefName
   author { login }
   repository { nameWithOwner }
   latestReviews(first: 20) { nodes { state } }
@@ -19,12 +19,14 @@ fragment pull on PullRequest {
 /// Every open pull request in this owner's repos is the owner's to get merged, whoever opened it: mostly agents.
 const PERSONAL_OWNER: &str = "techenby";
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OwnPullRequest {
+pub struct PullRequest {
     pub repository: String,
     pub number: u64,
     pub title: String,
+    #[serde(skip_serializing)]
+    pub branch: String,
     pub url: String,
     pub author: Option<String>,
     pub updated_at: String,
@@ -32,7 +34,7 @@ pub struct OwnPullRequest {
 }
 
 /// One part of where a pull request stands, such as "Checks failing" or "Ready to merge".
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Status {
     pub label: String,
     pub tone: Tone,
@@ -48,20 +50,39 @@ pub enum Tone {
 
 /// Open pull requests the signed-in GitHub user has to get merged: its own, and every one in its personal repos, that
 /// moved in the last 30 days.
-pub async fn open() -> laravel::Result<Vec<OwnPullRequest>> {
+pub async fn own() -> laravel::Result<Vec<PullRequest>> {
+    search(
+        "is:pr is:open archived:false author:@me",
+        &format!("is:pr is:open archived:false user:{PERSONAL_OWNER}"),
+    )
+    .await
+}
+
+/// Open pull requests the signed-in GitHub user is part of, as author, reviewer, assignee or commenter, that moved in
+/// the last 30 days.
+pub async fn involving_me() -> laravel::Result<Vec<PullRequest>> {
+    search(
+        "is:pr is:open archived:false involves:@me",
+        "is:pr is:open archived:false review-requested:@me",
+    )
+    .await
+}
+
+/// Both searches' pull requests, each once, most recently updated first.
+async fn search(first: &str, second: &str) -> laravel::Result<Vec<PullRequest>> {
     let since = laravel::now().minus(30.days()).format("%Y-%m-%d");
     let query = format!("query={QUERY}");
-    let mine = format!("mine=is:pr is:open archived:false author:@me updated:>={since}");
-    let personal = format!("personal=is:pr is:open archived:false user:{PERSONAL_OWNER} updated:>={since}");
-    let result = process::run(["gh", "api", "graphql", "-f", &query, "-f", &mine, "-f", &personal])
+    let first = format!("first={first} updated:>={since}");
+    let second = format!("second={second} updated:>={since}");
+    let result = process::run(["gh", "api", "graphql", "-f", &query, "-f", &first, "-f", &second])
         .await?
         .ensure_successful()?;
     let response: Response = serde_json::from_str(&result.output())?;
 
-    let mut pulls: Vec<OwnPullRequest> = Vec::new();
-    for pull in response.data.mine.nodes.into_iter().chain(response.data.personal.nodes) {
-        if !pulls.iter().any(|own| own.url == pull.url) {
-            pulls.push(pull.into_own());
+    let mut pulls: Vec<PullRequest> = Vec::new();
+    for pull in response.data.first.nodes.into_iter().chain(response.data.second.nodes) {
+        if !pulls.iter().any(|known| known.url == pull.url) {
+            pulls.push(pull.into_pull_request());
         }
     }
 
@@ -76,8 +97,8 @@ struct Response {
 
 #[derive(Deserialize)]
 struct Data {
-    mine: Search,
-    personal: Search,
+    first: Search,
+    second: Search,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +114,7 @@ struct Pull {
     url: String,
     is_draft: bool,
     updated_at: String,
+    head_ref_name: String,
     merge_state_status: String,
     review_decision: Option<String>,
     author: Option<Login>,
@@ -170,13 +192,14 @@ impl Pull {
             .count()
     }
 
-    fn into_own(self) -> OwnPullRequest {
+    fn into_pull_request(self) -> PullRequest {
         let statuses = self.statuses();
 
-        OwnPullRequest {
+        PullRequest {
             repository: self.repository.name_with_owner,
             number: self.number,
             title: self.title,
+            branch: self.head_ref_name,
             url: self.url,
             author: self.author.map(|author| author.login),
             updated_at: self.updated_at,

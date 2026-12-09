@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::config::services::Trello;
+use crate::links::Links;
 
 #[derive(Debug, Serialize)]
 pub struct Board {
@@ -14,11 +15,16 @@ pub struct Board {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Card {
+    /// How agents and branches name the card, such as "T-128" for card #128.
+    pub key: String,
     pub number: u64,
     pub name: String,
     pub list: String,
     pub url: String,
+    #[serde(flatten)]
+    pub links: Links,
 }
 
 /// The open cards on each of the configured boards, in board order, or `None` when Trello isn't set up.
@@ -84,10 +90,12 @@ impl TrelloBoard {
                 Some((
                     position,
                     Card {
+                        key: format!("T-{}", card.id_short),
                         number: card.id_short,
                         name: card.name,
                         list: lists[position].name.clone(),
                         url: card.short_url,
+                        links: Links::default(),
                     },
                 ))
             })

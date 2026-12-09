@@ -33,6 +33,15 @@ pub struct Process {
     pub kind: String,
     #[serde(skip_serializing)]
     project_id: u64,
+    #[serde(skip_serializing, default)]
+    project_name: String,
+}
+
+/// An agent running in Solo, such as "M: AC-184/#343" in the monorepo project.
+#[derive(Debug, Clone, Serialize)]
+pub struct Agent {
+    pub name: String,
+    pub project: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -82,6 +91,20 @@ pub async fn workspaces() -> laravel::Result<Vec<Workspace>> {
     }
 
     Ok(workspaces)
+}
+
+pub async fn running_agents() -> laravel::Result<Vec<Agent>> {
+    let processes: Processes = solo(&["processes", "list", "--status", "running", "--limit", "200"]).await?;
+
+    Ok(processes
+        .processes
+        .into_iter()
+        .filter(|process| process.kind == "agent")
+        .map(|process| Agent {
+            name: process.name,
+            project: process.project_name,
+        })
+        .collect())
 }
 
 /// The agents Solo can start, such as Claude or Codex.

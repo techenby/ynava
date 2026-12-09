@@ -1,6 +1,8 @@
 use laravel::process;
 use serde::{Deserialize, Serialize};
 
+use crate::links::Links;
+
 /// The Jira site the `jira` CLI is signed in to. Its list output leaves out ticket links, so they are built from here.
 const SITE: &str = "https://vaniamgroup-team.atlassian.net";
 
@@ -19,6 +21,8 @@ pub struct Ticket {
     pub status: String,
     pub is_blocked: bool,
     pub url: String,
+    #[serde(flatten)]
+    pub links: Links,
 }
 
 /// The signed-in user's Jira tickets that aren't done, through the `jira` CLI's login on this Mac.
@@ -67,6 +71,7 @@ impl Issue {
             summary: self.fields.summary,
             is_blocked: self.fields.status.name.eq_ignore_ascii_case("blocked"),
             status: self.fields.status.name,
+            links: Links::default(),
         }
     }
 }

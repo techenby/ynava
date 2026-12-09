@@ -4,9 +4,10 @@ mod console;
 pub mod events;
 pub mod http;
 pub mod jira;
+pub mod links;
 pub mod listeners;
 pub mod models;
-pub mod own_pull_requests;
+pub mod pull_requests;
 pub mod reviews;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
