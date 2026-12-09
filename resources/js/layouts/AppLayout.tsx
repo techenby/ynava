@@ -27,7 +27,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                             title={label}
                             aria-current={active ? 'page' : undefined}
                             className={`grid size-10 place-items-center rounded-[10px] ${
-                                active ? 'bg-stone-900 text-white' : 'text-stone-500 hover:bg-stone-100'
+                                active
+                                    ? 'bg-linear-135 from-[#FF7DB4] to-[#654EA3] text-white'
+                                    : 'text-stone-500 hover:bg-stone-100'
                             }`}
                         >
                             <Icon className="size-5" />
