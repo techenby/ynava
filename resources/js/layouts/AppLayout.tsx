@@ -1,9 +1,10 @@
-import { FolderIcon, InboxIcon } from '@fluxui-dev/react/icons';
+import { ClipboardDocumentCheckIcon, FolderIcon, InboxIcon } from '@fluxui-dev/react/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ComponentType, ReactNode } from 'react';
 
 const sections: { href: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
     { href: '/pull-requests', label: 'Pull requests', icon: InboxIcon },
+    { href: '/tasks', label: 'Tasks', icon: ClipboardDocumentCheckIcon },
     { href: '/projects', label: 'Projects', icon: FolderIcon },
 ];
 

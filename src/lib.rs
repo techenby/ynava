@@ -3,6 +3,7 @@ pub mod config;
 mod console;
 pub mod events;
 pub mod http;
+pub mod jira;
 pub mod listeners;
 pub mod models;
 pub mod own_pull_requests;
@@ -12,5 +13,6 @@ pub mod routes;
 pub mod seeders;
 pub mod solo;
 pub mod testing;
+pub mod trello;
 
 pub use app::{configure, create};
