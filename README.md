@@ -1,34 +1,77 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# ynava
 
-## About Laravel
+A desktop home for everything in flight across my personal and work projects: pull requests waiting on my review, my own open pull requests, what's next from Jira and Trello, and the Solo agents working on it all.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+ynava reads everything live from the tools that already own the data (GitHub, Jira, Trello and Solo) instead of keeping its own copy. When one source fails, the rest of the page still loads and says what went wrong.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+Built with [Laravel for Rust](https://laravel.com/rust), Inertia, React and [Tauri](https://tauri.app).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+![The Home page: pull requests needing attention, and tasks in progress with their agents and PRs](docs/screenshots/home.png)
 
-## Learning Laravel
+## Pages
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+- **Home**: what needs me now and what's in progress.
+- **Pull requests**: the review queue (PRs where I'm requested, or that changed since my last review, opened straight to the new changes) and my own PRs with their checks, reviews and merge state.
+- **Tasks**: my Jira tickets and cards from my Trello boards, with the PRs and running agents that name each one. Start a Solo agent on a task from its row.
+- **Projects**: Solo projects grouped by workspace, with a button to start an agent in each.
 
-## Code of Conduct
+| Pull requests | Tasks | Projects |
+| --- | --- | --- |
+| ![Pull requests page](docs/screenshots/pull-requests.png) | ![Tasks page](docs/screenshots/tasks.png) | ![Projects page](docs/screenshots/projects.png) |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Requirements
 
-## Security Vulnerabilities
+- Rust and Node.js
+- PostgreSQL
+- These CLIs, installed and signed in:
+  - [`gh`](https://cli.github.com) for GitHub
+  - [`jira`](https://github.com/ankitpokhrel/jira-cli) for Jira
+  - [`solo`](https://soloterm.com) for projects and agents
+- A Trello API key and token, from [trello.com/power-ups/admin](https://trello.com/power-ups/admin)
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+## Setup
+
+```sh
+npm install
+cp .env.example .env
+```
+
+In `.env`, point `DATABASE_URL` at your database, then fill in:
+
+```sh
+# Comma-separated board IDs or short links (trello.com/b/{board}/...)
+TRELLO_KEY=
+TRELLO_TOKEN=
+TRELLO_BOARDS=
+
+# Which Solo project a task's agents start in: a Jira project key or Trello board name, a colon, then the Solo project.
+SOLO_PROJECTS=
+```
+
+Run the migrations:
+
+```sh
+cargo run -- migrate
+```
+
+## Running
+
+```sh
+npm run desktop
+```
+
+This starts the server, queue worker and Vite, and opens ynava in a desktop window. Use `npm run dev` to run it in the browser at http://localhost:8000 instead.
+
+## Development
+
+```sh
+cargo test                  # Rust tests
+cargo clippy --all-targets  # Rust lints
+cargo fmt                   # Rust formatting
+npm run types:check         # TypeScript
+npm run check               # Frontend lint and format
+```
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT. See [LICENSE.md](LICENSE.md).
