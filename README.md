@@ -1,5 +1,7 @@
 # ynava
 
+*You need a virtual assistant.*
+
 A desktop home for everything in flight across my personal and work projects: pull requests waiting on my review, my own open pull requests, what's next from Jira and Trello, and the Solo agents working on it all.
 
 ynava reads everything live from the tools that already own the data (GitHub, Jira, Trello and Solo) instead of keeping its own copy. When one source fails, the rest of the page still loads and says what went wrong.
