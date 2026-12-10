@@ -4,7 +4,7 @@ A desktop home for everything in flight across my personal and work projects: pu
 
 ynava reads everything live from the tools that already own the data (GitHub, Jira, Trello and Solo) instead of keeping its own copy. When one source fails, the rest of the page still loads and says what went wrong.
 
-Built with [Laravel for Rust](https://laravel.com/rust), Inertia, React and [Tauri](https://tauri.app).
+Built with [Laravel for Rust](https://laravel.com/rust), Inertia, React, [Flux for React](https://fluxui.dev) and [Tauri](https://tauri.app).
 
 ![The Home page: pull requests needing attention, and tasks in progress with their agents and PRs](docs/screenshots/home.png)
 
