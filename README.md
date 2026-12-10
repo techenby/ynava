@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/128x128@2x.png" width="128" alt="The ynava icon: a white comet on a pink-to-purple squircle">
+
 # ynava
 
 *You need a virtual assistant.*
