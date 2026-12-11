@@ -24,6 +24,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <Link
                             key={href}
                             href={href}
+                            prefetch={['mount', 'hover']}
+                            cacheFor={['30s', '5m']}
                             title={label}
                             aria-current={active ? 'page' : undefined}
                             className={`grid size-10 place-items-center rounded-[10px] ${
