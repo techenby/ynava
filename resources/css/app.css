@@ -17,3 +17,11 @@
 html #nprogress .bar {
     background: linear-gradient(90deg, #ff7db4, #654ea3);
 }
+
+/* No rubber-band bounce on desktop; touch devices keep it, along with pull-to-refresh. */
+@media (hover: hover) and (pointer: fine) {
+    html,
+    body {
+        overscroll-behavior: none;
+    }
+}
