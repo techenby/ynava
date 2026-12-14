@@ -344,24 +344,37 @@ function FileDiff({
         }
     };
 
+    const sectionRef = useRef<HTMLElement>(null);
+
+    // Collapsing from the stuck header, partway down a long file, keeps the reader at this file's top rather than
+    // wherever the shorter page happens to land...
+    const collapse = () => {
+        setCollapsed(true);
+
+        const section = sectionRef.current;
+        if (section !== null && section.getBoundingClientRect().top < 0) {
+            requestAnimationFrame(() => section.scrollIntoView({ block: 'start' }));
+        }
+    };
+
     const toggleViewed = () => {
         if (isViewed) {
             router.delete(`/viewed-files/${viewed.id}`, { preserveScroll: true });
             setCollapsed(false);
         } else {
             router.post(viewedUrl, { path: file.path, sha: file.sha }, { preserveScroll: true });
-            setCollapsed(true);
+            collapse();
         }
     };
 
     return (
-        <section className="overflow-hidden rounded-[10px] border border-stone-200 bg-white">
+        <section ref={sectionRef} className="scroll-mt-2 overflow-clip rounded-[10px] border border-stone-200 bg-white">
             <header
-                className={`flex items-center gap-2 bg-stone-50 px-3 py-2 text-xs ${collapsed ? '' : 'border-b border-stone-200'}`}
+                className={`sticky top-0 z-20 flex items-center gap-2 bg-stone-50 px-3 py-2 text-xs ${collapsed ? '' : 'border-b border-stone-200'}`}
             >
                 <button
                     type="button"
-                    onClick={() => setCollapsed(!collapsed)}
+                    onClick={() => (collapsed ? setCollapsed(false) : collapse())}
                     aria-expanded={!collapsed}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
                 >
