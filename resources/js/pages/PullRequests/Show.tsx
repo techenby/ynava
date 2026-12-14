@@ -1,11 +1,12 @@
-import { Heading, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, PlusIcon } from '@fluxui-dev/react/icons';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Dropdown, Heading, Text } from '@fluxui-dev/react';
+import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, ChevronDownIcon, PlusIcon } from '@fluxui-dev/react/icons';
+import { Deferred, Head, Link, router, useForm } from '@inertiajs/react';
 import { Fragment, type ReactNode, useState } from 'react';
 
 import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
 import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
+import { timeAgo, useNow } from '../../lib/time';
 
 interface PullRequest {
     repository: string;
@@ -59,7 +60,9 @@ interface Thread {
     commit: string;
     kind: Kind;
     body: string;
-    status: 'draft';
+    status: 'draft' | 'sent';
+    sentTo: string | null;
+    sentAt: string | null;
 }
 
 interface Props {
@@ -67,6 +70,14 @@ interface Props {
     number: number;
     diff: Loaded<Diff>;
     threads: Thread[];
+    reviewer?: Loaded<Reviewer>;
+}
+
+/** Who the drafts would go to: the agent already on the pull request, or a new one started in its Solo project. */
+interface Reviewer {
+    project: string | null;
+    agent: string | null;
+    agentTools: { id: number; name: string }[];
 }
 
 /** Where a thread sits: a file, a side of the diff, and a line number on that side. */
@@ -88,7 +99,7 @@ const kindStyles: Record<Kind, string> = {
     question: 'bg-violet-50 text-violet-700',
 };
 
-export default function Show({ repository, number, diff, threads }: Props) {
+export default function Show({ repository, number, diff, threads, reviewer }: Props) {
     const error = errorOf(diff);
     const loaded = readyOr<Diff | null>(diff, null);
     const [composing, setComposing] = useState<Anchor | null>(null);
@@ -113,7 +124,7 @@ export default function Show({ repository, number, diff, threads }: Props) {
             </Link>
 
             {loaded ? (
-                <Header pull={loaded.pullRequest} drafts={threads.length} />
+                <Header pull={loaded.pullRequest} />
             ) : (
                 <Heading level={1} className="mt-2 text-[22px] font-bold text-stone-900">
                     {repositoryName(repository)} #{number}
@@ -124,6 +135,14 @@ export default function Show({ repository, number, diff, threads }: Props) {
                 <p className="mt-6 rounded-[10px] border border-stone-200 bg-white px-3 py-2.5 text-sm text-[#f53003]">
                     {error}
                 </p>
+            )}
+
+            {loaded && (
+                <SendBar
+                    url={`/pull-requests/${repository}/${number}/sent-threads`}
+                    drafts={threads.filter((thread) => thread.status === 'draft').length}
+                    reviewer={reviewer}
+                />
             )}
 
             {elsewhere.length > 0 && (
@@ -165,7 +184,7 @@ export default function Show({ repository, number, diff, threads }: Props) {
 
 Show.layout = (page: ReactNode) => <AppLayout wide>{page}</AppLayout>;
 
-function Header({ pull, drafts }: { pull: PullRequest; drafts: number }) {
+function Header({ pull }: { pull: PullRequest }) {
     return (
         <header className="mt-2">
             <div className="flex items-start gap-3">
@@ -191,7 +210,6 @@ function Header({ pull, drafts }: { pull: PullRequest; drafts: number }) {
                 </code>{' '}
                 · <span className="text-emerald-700">+{pull.additions}</span>{' '}
                 <span className="text-[#f53003]">−{pull.deletions}</span>
-                {drafts > 0 && ` · ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`}
             </Text>
         </header>
     );
@@ -365,15 +383,17 @@ function ThreadCard({ thread }: { thread: Thread }) {
                 <span className={`rounded px-1.5 py-px font-medium ${kindStyles[thread.kind]}`}>
                     {kinds.find((kind) => kind.value === thread.kind)?.label}
                 </span>
-                <span className="text-stone-500">Draft</span>
+                <ThreadStatus thread={thread} />
                 <span className="flex-1" />
-                <button
-                    type="button"
-                    onClick={() => setEditing(true)}
-                    className="cursor-pointer text-stone-500 hover:text-stone-900"
-                >
-                    Edit
-                </button>
+                {thread.status === 'draft' && (
+                    <button
+                        type="button"
+                        onClick={() => setEditing(true)}
+                        className="cursor-pointer text-stone-500 hover:text-stone-900"
+                    >
+                        Edit
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={() => router.delete(`/review-threads/${thread.id}`, { preserveScroll: true })}
@@ -531,4 +551,116 @@ function primaryAnchor(path: string, line: DiffLine): Anchor {
 
 function key({ path, side, line }: Anchor): string {
     return `${path}:${side}:${line}`;
+}
+
+function ThreadStatus({ thread }: { thread: Thread }) {
+    const now = useNow();
+
+    if (thread.status === 'draft' || thread.sentAt === null) {
+        return <span className="text-stone-500">Draft</span>;
+    }
+
+    return (
+        <span className="text-stone-500">
+            Sent to <span className="font-mono">{thread.sentTo}</span> ·{' '}
+            <time dateTime={thread.sentAt}>{timeAgo(thread.sentAt, now)}</time>
+        </span>
+    );
+}
+
+/** Sends every draft as one message: to the agent already on the pull request, or to a new one the user picks. */
+function SendBar({ url, drafts, reviewer }: { url: string; drafts: number; reviewer?: Loaded<Reviewer> }) {
+    const form = useForm<{ agent_tool_id: number | null }>({ agent_tool_id: null });
+    const error =
+        (form.errors as Record<string, string | undefined>).threads ??
+        (form.errors as Record<string, string | undefined>).project ??
+        form.errors.agent_tool_id;
+
+    const send = (agentToolId: number | null) => {
+        form.transform(() => ({ agent_tool_id: agentToolId }));
+        form.post(url, { preserveScroll: true });
+    };
+
+    return (
+        <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs">
+            <span className="text-stone-900">
+                {drafts === 0 ? 'No drafts' : `${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`}
+            </span>
+            <span className="min-w-0 flex-1 text-stone-500">
+                <Deferred data="reviewer" fallback={<>Looking for its agent in Solo…</>}>
+                    <ReviewerSummary reviewer={reviewer} />
+                </Deferred>
+            </span>
+            {error && <span className="text-[#f53003]">{error}</span>}
+            {drafts > 0 && reviewer && <SendButton reviewer={reviewer} processing={form.processing} onSend={send} />}
+        </div>
+    );
+}
+
+function ReviewerSummary({ reviewer }: { reviewer?: Loaded<Reviewer> }) {
+    if (reviewer === undefined) {
+        return null;
+    }
+
+    const error = errorOf(reviewer);
+    if (error !== null) {
+        return <span className="text-[#f53003]">{error}</span>;
+    }
+
+    const { project, agent } = reviewer as Reviewer;
+    if (project === null) {
+        return <>No Solo project has this repo as its folder.</>;
+    }
+
+    return agent !== null ? (
+        <>
+            Drafts go to <span className="font-mono text-stone-900">{agent}</span> in {project}.
+        </>
+    ) : (
+        <>No agent is working on it in {project}. Sending starts one.</>
+    );
+}
+
+function SendButton({
+    reviewer,
+    processing,
+    onSend,
+}: {
+    reviewer: Loaded<Reviewer>;
+    processing: boolean;
+    onSend: (agentToolId: number | null) => void;
+}) {
+    const ready = readyOr<Reviewer | null>(reviewer, null);
+    if (ready === null || ready.project === null) {
+        return null;
+    }
+
+    const buttonClass =
+        'inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-md bg-stone-900 px-2.5 text-xs whitespace-nowrap text-white hover:bg-stone-700 disabled:opacity-50';
+
+    if (ready.agent !== null) {
+        return (
+            <button type="button" disabled={processing} onClick={() => onSend(null)} className={buttonClass}>
+                Send to agent
+            </button>
+        );
+    }
+
+    return (
+        <Dropdown align="end">
+            <Dropdown.Trigger>
+                <button type="button" disabled={processing} className={`${buttonClass} pr-1.5`}>
+                    Start agent and send
+                    <ChevronDownIcon className="size-3.5" />
+                </button>
+            </Dropdown.Trigger>
+            <Dropdown.Menu>
+                {ready.agentTools.map((tool) => (
+                    <Dropdown.Item key={tool.id} onClick={() => onSend(tool.id)}>
+                        {tool.name}
+                    </Dropdown.Item>
+                ))}
+            </Dropdown.Menu>
+        </Dropdown>
+    );
 }

@@ -75,10 +75,19 @@ pub fn is_name(name: &str) -> bool {
 }
 
 pub async fn of(repository: &str, number: u64) -> laravel::Result<Diff> {
-    let number = number.to_string();
     let files_path = format!("repos/{repository}/pulls/{number}/files");
+    let files = ["api", &files_path, "--paginate", "--slurp"];
+    let (pull_request, pages) = tokio::try_join!(pull_request(repository, number), gh::<Vec<Vec<GitHubFile>>>(&files))?;
 
-    let view = [
+    Ok(Diff {
+        pull_request,
+        files: pages.into_iter().flatten().map(GitHubFile::into_file).collect(),
+    })
+}
+
+pub async fn pull_request(repository: &str, number: u64) -> laravel::Result<PullRequest> {
+    let number = number.to_string();
+    let view: View = gh(&[
         "pr",
         "view",
         &number,
@@ -86,14 +95,10 @@ pub async fn of(repository: &str, number: u64) -> laravel::Result<Diff> {
         repository,
         "--json",
         "number,title,url,author,isDraft,headRefOid,headRefName,baseRefName,additions,deletions",
-    ];
-    let files = ["api", &files_path, "--paginate", "--slurp"];
-    let (pull_request, pages) = tokio::try_join!(gh::<View>(&view), gh::<Vec<Vec<GitHubFile>>>(&files))?;
+    ])
+    .await?;
 
-    Ok(Diff {
-        pull_request: pull_request.into_pull_request(repository),
-        files: pages.into_iter().flatten().map(GitHubFile::into_file).collect(),
-    })
+    Ok(view.into_pull_request(repository))
 }
 
 /// The hunks in a unified diff patch, each line numbered in the old file, the new file or both.

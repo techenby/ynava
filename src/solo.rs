@@ -191,6 +191,14 @@ pub async fn start_agent(
     Ok(())
 }
 
+/// Type a message into a running agent and press Enter, as if the user had.
+pub async fn send_input(process_id: u64, text: &str) -> laravel::Result<()> {
+    let process_id = process_id.to_string();
+    solo::<serde_json::Value>(&["processes", "input", &process_id, "--text", text]).await?;
+
+    Ok(())
+}
+
 /// The ID of the project with this name, or this display name, in any case.
 pub async fn project_named(name: &str) -> laravel::Result<Option<u64>> {
     let projects: Projects = solo(&["projects", "list", "--limit", "200"]).await?;

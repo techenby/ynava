@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::links::mentions;
 use crate::loaded::Loaded;
 use crate::models::ReviewThread;
-use crate::{diff, pull_requests, reviews, solo};
+use crate::{agent_reviews, diff, pull_requests, reviews, solo};
 
 pub async fn index() -> Page {
     let (reviews, own, agents) = tokio::join!(reviews::pending(), pull_requests::own(), solo::running_agents());
@@ -36,6 +36,7 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
 
     let repository = format!("{owner}/{repo}");
     let (diff, threads) = tokio::join!(diff::of(&repository, number), threads_on(&repository, number));
+    let reviewing = repository.clone();
 
     Ok(inertia::render(
         "PullRequests/Show",
@@ -44,6 +45,9 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
             number,
             diff => Loaded::from("GitHub", diff),
             threads => threads?,
+            reviewer => inertia::defer(async move || {
+                Ok::<_, laravel::Error>(Loaded::from("Solo", agent_reviews::reviewer(&reviewing, number).await))
+            }),
         },
     ))
 }

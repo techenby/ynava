@@ -18,6 +18,9 @@ pub struct ReviewThread {
     pub kind: Kind,
     pub body: String,
     pub status: Status,
+    /// The Solo agent it was sent to, such as "A: #12".
+    pub sent_to: Option<String>,
+    pub sent_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -42,6 +45,7 @@ pub enum Kind {
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Draft,
+    Sent,
 }
 
 #[factory(ReviewThread)]

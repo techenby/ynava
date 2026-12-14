@@ -5,7 +5,7 @@ use laravel::process::Process as Command;
 use laravel::stream::{self, StreamExt};
 
 use crate::links::{keys_in, pull_request_in};
-use crate::solo::{PullRequestReference, TaskReference, Workspace};
+use crate::solo::{self, Project, PullRequestReference, TaskReference, Workspace};
 
 /// A task's title and link, by key, for naming what agents work on.
 pub struct Task {
@@ -54,6 +54,27 @@ pub async fn describe(workspaces: &mut [Workspace], tasks: &HashMap<String, Task
 
         project.repository_url = url;
     }
+}
+
+/// The Solo project whose folder is this GitHub repo, such as "techenby/ynava", with its running processes.
+pub async fn for_repository(repository: &str) -> laravel::Result<Option<Project>> {
+    let url = format!("https://github.com/{repository}");
+    let projects = solo::workspaces()
+        .await?
+        .into_iter()
+        .flat_map(|workspace| workspace.projects);
+
+    for mut project in projects {
+        if repository_url(&project.path)
+            .await
+            .is_some_and(|candidate| candidate.eq_ignore_ascii_case(&url))
+        {
+            project.repository_url = Some(url);
+            return Ok(Some(project));
+        }
+    }
+
+    Ok(None)
 }
 
 /// The GitHub address of a folder's `origin` remote, such as https://github.com/acme/monorepo.

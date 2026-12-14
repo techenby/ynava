@@ -17,7 +17,7 @@ fragment pull on PullRequest {
 "#;
 
 /// Every open pull request in this owner's repos is the owner's to get merged, whoever opened it: mostly agents.
-const PERSONAL_OWNER: &str = "techenby";
+pub const PERSONAL_OWNER: &str = "techenby";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

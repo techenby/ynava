@@ -1,3 +1,4 @@
+pub mod agent_reviews;
 mod app;
 pub mod config;
 mod console;

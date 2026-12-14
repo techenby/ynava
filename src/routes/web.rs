@@ -1,12 +1,18 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{home, project_agents, projects, pull_requests, review_threads, task_agents, tasks};
+use crate::http::handlers::{
+    home, project_agents, projects, pull_requests, review_threads, sent_threads, task_agents, tasks,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::index);
     route.get("/pull-requests", pull_requests::index);
     route.get("/pull-requests/{owner}/{repo}/{number}", pull_requests::show);
     route.post("/pull-requests/{owner}/{repo}/{number}/threads", review_threads::store);
+    route.post(
+        "/pull-requests/{owner}/{repo}/{number}/sent-threads",
+        sent_threads::store,
+    );
     route.patch("/review-threads/{review_thread}", review_threads::update);
     route.delete("/review-threads/{review_thread}", review_threads::destroy);
     route.get("/tasks", tasks::index);

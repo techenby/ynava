@@ -1,0 +1,131 @@
+use std::fmt::Write;
+
+use serde::Serialize;
+
+use crate::diff::PullRequest;
+use crate::links::mentions;
+use crate::models::{Kind, ReviewThread, Side};
+use crate::projects;
+use crate::pull_requests::PERSONAL_OWNER;
+use crate::solo::{self, AgentTool, Process, Project};
+
+/// Who a pull request's drafts would go to: the agent already working on it in the repo's Solo project, or a new one.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reviewer {
+    /// The Solo project whose folder is the repo, when there is one.
+    pub project: Option<String>,
+    /// The running agent whose name points at the pull request, such as "A: #12".
+    pub agent: Option<String>,
+    /// The agents that could be started when none is running.
+    pub agent_tools: Vec<AgentTool>,
+}
+
+pub async fn reviewer(repository: &str, number: u64) -> laravel::Result<Reviewer> {
+    let (project, agent_tools) = tokio::try_join!(projects::for_repository(repository), solo::agent_tools())?;
+
+    Ok(Reviewer {
+        agent: project
+            .as_ref()
+            .and_then(|project| running_agent(project, number))
+            .map(|agent| agent.name.clone()),
+        project: project.map(|project| project.name),
+        agent_tools,
+    })
+}
+
+/// The agent running in the project whose name points at the pull request, as in "A: T-128/#307".
+pub fn running_agent(project: &Project, number: u64) -> Option<&Process> {
+    let number = format!("#{number}");
+
+    project
+        .processes
+        .iter()
+        .find(|process| process.kind == "agent" && mentions(&process.name, &number))
+}
+
+/// What a new agent started on a pull request's review is called in Solo.
+pub fn agent_name(number: u64) -> String {
+    format!("A: #{number}")
+}
+
+/// Whether the agent may change the pull request: it's in one of the user's repos, or the user (or an agent working
+/// as them) opened it. Anyone else's is only explained, never pushed to.
+pub fn may_change(pull: &PullRequest) -> bool {
+    pull.is_personal
+        || pull
+            .author
+            .as_deref()
+            .is_some_and(|author| author.eq_ignore_ascii_case(PERSONAL_OWNER))
+}
+
+/// The message that hands the drafts to an agent, each under its thread's ID so answers can be matched back.
+pub fn prompt(pull: &PullRequest, threads: &[ReviewThread]) -> String {
+    let mut prompt = format!(
+        "Review from ynava on {}#{}: {}\n{}\nBranch `{}` into `{}`, at commit {}.\n\n{}\n\n\
+         Answer every item below, starting each answer with its number, like \"[{}]\".",
+        pull.repository,
+        pull.number,
+        pull.title,
+        pull.url,
+        pull.head_branch,
+        pull.base_branch,
+        pull.head,
+        rules(pull),
+        threads.first().map_or(0, |thread| thread.id),
+    );
+
+    for thread in threads {
+        let _ = write!(
+            prompt,
+            "\n\n[{}] {} on {}, {}{}:\n{}",
+            thread.id,
+            kind_label(thread.kind),
+            thread.path,
+            line_label(thread),
+            commit_label(thread, pull),
+            thread.body.trim(),
+        );
+    }
+
+    prompt
+}
+
+fn rules(pull: &PullRequest) -> String {
+    if may_change(pull) {
+        format!(
+            "This pull request is yours to change. Make the changes the comments and suggestions ask for when you \
+             agree with them, then commit and push to `{}`, and say which commit made each change. When you \
+             disagree, say why instead. Answer questions without changing code, unless the answer shows something \
+             is wrong.",
+            pull.head_branch,
+        )
+    } else {
+        "This pull request belongs to someone else, so don't change, commit or push anything. Answer each item from \
+         the code: explain what it does and why it's that way, and for comments and suggestions, whether you agree."
+            .to_owned()
+    }
+}
+
+fn kind_label(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Comment => "Comment",
+        Kind::Suggestion => "Suggestion",
+        Kind::Question => "Question",
+    }
+}
+
+fn line_label(thread: &ReviewThread) -> String {
+    match thread.side {
+        Side::Right => format!("line {}", thread.line),
+        Side::Left => format!("line {} of the old file, which this pull request removes", thread.line),
+    }
+}
+
+fn commit_label(thread: &ReviewThread, pull: &PullRequest) -> String {
+    if thread.commit == pull.head {
+        String::new()
+    } else {
+        format!(" as of commit {}", thread.commit)
+    }
+}
