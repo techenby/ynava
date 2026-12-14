@@ -1,5 +1,6 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::diff;
 use crate::models::{Kind, ReviewThread, Side, Status};
@@ -9,6 +10,8 @@ use crate::models::{Kind, ReviewThread, Side, Status};
 pub struct NewReviewThread {
     #[validate(required, max_length(1000))]
     path: String,
+    #[validate(min_value(1))]
+    start_line: Option<u32>,
     #[validate(min_value(1))]
     line: u32,
     side: Side,
@@ -33,6 +36,9 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     if !diff::is_name(&owner) || !diff::is_name(&repo) {
         laravel::abort!(404);
+    }
+    if input.start_line.is_some_and(|start| start >= input.line) {
+        invalid!(start_line => "A range has to start before its last line.");
     }
 
     create!(ReviewThread {

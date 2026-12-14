@@ -13,6 +13,8 @@ pub struct ReviewThread {
     pub repository: String,
     pub number: u64,
     pub path: String,
+    /// The first line when it covers several, such as 12 for lines 12–18; `line` is always the last.
+    pub start_line: Option<u32>,
     pub line: u32,
     pub side: Side,
     /// The pull request's head when it was written, so it can tell when its line has changed since.

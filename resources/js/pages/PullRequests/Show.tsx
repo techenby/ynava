@@ -7,7 +7,7 @@ import {
     PlusIcon,
 } from '@fluxui-dev/react/icons';
 import { Deferred, Head, Link, router, useForm, usePoll } from '@inertiajs/react';
-import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
@@ -65,6 +65,7 @@ interface Thread {
     path: string;
     line: number;
     side: Side;
+    start_line: number | null;
     commit: string;
     kind: Kind;
     body: string;
@@ -115,6 +116,8 @@ interface Anchor {
     path: string;
     side: Side;
     line: number;
+    /** The first line when it covers several; `line` is then the last. */
+    startLine?: number;
 }
 
 const kinds: { value: Kind; label: string }[] = [
@@ -295,6 +298,50 @@ function FileDiff({
     const isViewed = viewed !== null && viewed.sha === file.sha;
     const [collapsed, setCollapsed] = useState(isViewed);
     const tokens = useHighlightedLines(file, !collapsed);
+    const [drag, setDrag] = useState<{ from: Anchor; to: Anchor } | null>(null);
+    const composingHere = composing !== null && composing.path === file.path ? composing : null;
+    const selection = drag !== null ? span(drag.from.line, drag.to) : composingHere;
+    const selectedText = file.hunks
+        .flatMap((hunk) => hunk.lines)
+        .filter((line) => selection !== null && isWithin(primaryAnchor(file.path, line), selection))
+        .map((line) => line.text)
+        .join('\n');
+
+    // Pressing a line's + starts a selection there; dragging onto another line, or shift-pressing its +, stretches it.
+    // The form opens once the mouse is let go, so it doesn't push the lines being dragged over out of reach...
+    const dragRef = useRef<{ from: Anchor; to: Anchor } | null>(null);
+    const press = (anchor: Anchor, extend: boolean, viaKeyboard: boolean) => {
+        if (extend && composingHere !== null && composingHere.side === anchor.side) {
+            onCompose(span(composingHere.startLine ?? composingHere.line, anchor));
+            return;
+        }
+
+        if (viaKeyboard) {
+            onCompose(anchor);
+            return;
+        }
+
+        dragRef.current = { from: anchor, to: anchor };
+        setDrag(dragRef.current);
+        window.addEventListener(
+            'mouseup',
+            () => {
+                const finished = dragRef.current;
+                dragRef.current = null;
+                setDrag(null);
+                if (finished !== null) {
+                    onCompose(span(finished.from.line, finished.to));
+                }
+            },
+            { once: true },
+        );
+    };
+    const enter = (anchor: Anchor) => {
+        if (dragRef.current !== null && dragRef.current.from.side === anchor.side) {
+            dragRef.current = { ...dragRef.current, to: anchor };
+            setDrag(dragRef.current);
+        }
+    };
 
     const toggleViewed = () => {
         if (isViewed) {
@@ -378,7 +425,9 @@ function FileDiff({
                                             <DiffRow
                                                 line={line}
                                                 tokens={tokens?.get(`${hunkIndex}:${index}`)}
-                                                onCompose={() => onCompose(anchor)}
+                                                isSelected={selection !== null && isWithin(anchor, selection)}
+                                                onPress={(extend, viaKeyboard) => press(anchor, extend, viaKeyboard)}
+                                                onEnter={() => enter(anchor)}
                                             />
                                             {(lineThreads.length > 0 || isComposing) && (
                                                 <tr>
@@ -397,8 +446,8 @@ function FileDiff({
                                                             ))}
                                                             {isComposing && (
                                                                 <Composer
-                                                                    anchor={anchor}
-                                                                    lineText={line.text}
+                                                                    anchor={composingHere ?? anchor}
+                                                                    lineText={selectedText}
                                                                     head={head}
                                                                     storeUrl={storeUrl}
                                                                     onDone={() => onCompose(null)}
@@ -428,14 +477,38 @@ const rowStyles: Record<DiffLine['kind'], string> = {
 
 const markers: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
-function DiffRow({ line, tokens, onCompose }: { line: DiffLine; tokens?: ThemedToken[]; onCompose: () => void }) {
+function DiffRow({
+    line,
+    tokens,
+    isSelected,
+    onPress,
+    onEnter,
+}: {
+    line: DiffLine;
+    tokens?: ThemedToken[];
+    isSelected: boolean;
+    onPress: (extend: boolean, viaKeyboard: boolean) => void;
+    onEnter: () => void;
+}) {
     return (
-        <tr className={`group/line ${rowStyles[line.kind]}`}>
+        <tr
+            onMouseEnter={onEnter}
+            className={`group/line ${isSelected ? 'bg-amber-100/70 shadow-[inset_3px_0_0_#f59e0b]' : rowStyles[line.kind]}`}
+        >
             <td className="relative px-2 text-right text-stone-400 select-none">
                 <button
                     type="button"
-                    onClick={onCompose}
-                    title="Add a comment, suggestion or question"
+                    onMouseDown={(event) => {
+                        event.preventDefault();
+                        onPress(event.shiftKey, false);
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onPress(event.shiftKey, true);
+                        }
+                    }}
+                    title="Add a comment, suggestion or question. Drag, or shift-click another line, to cover several."
                     className="absolute top-0.5 -right-2.5 z-10 grid size-4 cursor-pointer place-items-center rounded bg-[#f53003] text-white opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
                 >
                     <PlusIcon className="size-3" />
@@ -503,6 +576,11 @@ function ThreadCard({ thread }: { thread: Thread }) {
                     {kinds.find((kind) => kind.value === thread.kind)?.label}
                 </span>
                 <ThreadStatus thread={thread} />
+                {thread.start_line !== null && (
+                    <span className="font-mono text-stone-500">
+                        Lines {thread.start_line}–{thread.line}
+                    </span>
+                )}
                 <span className="flex-1" />
                 {thread.isOutdated && (
                     <span
@@ -643,7 +721,7 @@ function Composer({
     storeUrl: string;
     onDone: () => void;
 }) {
-    const form = useForm({ ...anchor, commit: head, kind: 'comment' as Kind, body: '' });
+    const form = useForm({ commit: head, kind: 'comment' as Kind, body: '' });
 
     const pickKind = (kind: Kind) => {
         form.setData((data) => ({
@@ -658,6 +736,14 @@ function Composer({
             className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2.5"
             onSubmit={(event) => {
                 event.preventDefault();
+                // The selection can still change while the form is open, so it's read as the form is sent...
+                form.transform((data) => ({
+                    ...data,
+                    path: anchor.path,
+                    side: anchor.side,
+                    line: anchor.line,
+                    start_line: anchor.startLine ?? null,
+                }));
                 form.post(storeUrl, { preserveScroll: true, onSuccess: onDone });
             }}
         >
@@ -999,5 +1085,21 @@ function FollowUpForm({ thread, onDone }: { thread: Thread; onDone: () => void }
                 <QuietButton onClick={onDone}>Cancel</QuietButton>
             </div>
         </form>
+    );
+}
+
+/** A selection from one line to another on the same side, whichever way it was dragged. */
+function span(from: number, to: Anchor): Anchor {
+    const [start, end] = from < to.line ? [from, to.line] : [to.line, from];
+
+    return start === end ? { path: to.path, side: to.side, line: end } : { ...to, line: end, startLine: start };
+}
+
+function isWithin(anchor: Anchor, selection: Anchor): boolean {
+    return (
+        anchor.path === selection.path &&
+        anchor.side === selection.side &&
+        anchor.line >= (selection.startLine ?? selection.line) &&
+        anchor.line <= selection.line
     );
 }

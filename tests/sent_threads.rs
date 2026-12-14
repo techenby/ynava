@@ -1,4 +1,4 @@
-use app::models::{Author, Kind, ReviewReply, ReviewThread, Status};
+use app::models::{Author, Kind, ReviewReply, ReviewThread, Side, Status};
 use laravel::model::create;
 use laravel::process::{self, Invocation, ProcessFake};
 use laravel::testing::prelude::*;
@@ -18,6 +18,15 @@ async fn drafts_go_to_the_agent_already_working_on_the_pull_request(app: Applica
     let comment = create!(ReviewThread::factory() { number: 12_u64, body: "Rename this" })
         .await
         .unwrap();
+    let range = create!(ReviewThread::factory() {
+        number: 12_u64,
+        side: Side::Left,
+        start_line: 3_u32,
+        line: 9_u32,
+        body: "Why remove these?",
+    })
+    .await
+    .unwrap();
     let elsewhere = create!(ReviewThread::factory() { number: 13_u64 }).await.unwrap();
     let processes = solo(
         pull_request("techenby", "techenby/ynava"),
@@ -47,6 +56,10 @@ async fn drafts_go_to_the_agent_already_working_on_the_pull_request(app: Applica
                 question.id
             ))
             && prompt.contains(&format!("[{}] Comment on src/app.rs, line 1. Answer at ", comment.id))
+            && prompt.contains(&format!(
+                "[{}] Comment on src/app.rs, lines 3–9 of the old file, which this pull request removes. Answer at ",
+                range.id
+            ))
     });
 
     app.assert_database_has(

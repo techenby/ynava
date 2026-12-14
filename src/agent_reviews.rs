@@ -159,9 +159,14 @@ fn kind_label(kind: Kind) -> &'static str {
 }
 
 fn line_label(thread: &ReviewThread) -> String {
+    let lines = match thread.start_line {
+        Some(start) => format!("lines {start}–{}", thread.line),
+        None => format!("line {}", thread.line),
+    };
+
     match thread.side {
-        Side::Right => format!("line {}", thread.line),
-        Side::Left => format!("line {} of the old file, which this pull request removes", thread.line),
+        Side::Right => lines,
+        Side::Left => format!("{lines} of the old file, which this pull request removes"),
     }
 }
 
