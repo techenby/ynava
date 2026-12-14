@@ -12,7 +12,8 @@
         "types:check": "tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
-        "desktop": "tauri dev"
+        "desktop": "tauri dev",
+        "desktop:build": "tauri build --config src-tauri/tauri.build.json"
     },
     "dependencies": {
         "@base-ui/react": "^1.9.0",
