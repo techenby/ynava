@@ -1,11 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod server;
+
+use std::thread;
+
+use server::Server;
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Url, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             // Its click script asks the app over IPC, which the app's localhost pages aren't allowed to use.
             tauri_plugin_opener::Builder::new()
@@ -13,29 +20,73 @@ fn main() {
                 .build(),
         )
         .setup(|app| {
-            let config = &app.config().app.windows[0];
-            let on_navigation = app.handle().clone();
-            let on_new_window = app.handle().clone();
+            // In development, `npm run dev` runs the server and the window opens the dev URL...
+            if tauri::is_dev() {
+                open_window(app.handle(), None)?;
+                return Ok(());
+            }
 
-            WebviewWindowBuilder::from_config(app.handle(), config)?
-                .on_navigation(move |url| {
-                    if is_app_url(url) {
-                        return true;
-                    }
+            let handle = app.handle().clone();
 
-                    open_in_browser(&on_navigation, url);
-                    false
-                })
-                .on_new_window(move |url, _| {
-                    open_in_browser(&on_new_window, &url);
-                    NewWindowResponse::Deny
-                })
-                .build()?;
+            thread::spawn(move || {
+                if let Err(error) = start_server(&handle) {
+                    handle
+                        .dialog()
+                        .message(error.to_string())
+                        .title("Ynava couldn't start")
+                        .kind(MessageDialogKind::Error)
+                        .blocking_show();
+                    handle.exit(1);
+                }
+            });
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the Ynava desktop app");
+        .build(tauri::generate_context!())
+        .expect("error while building the Ynava desktop app");
+
+    app.run(|app, event| {
+        if let RunEvent::Exit = event
+            && let Some(server) = app.try_state::<Server>()
+        {
+            server.stop();
+        }
+    });
+}
+
+fn start_server(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    app.manage(Server::start(app)?);
+    app.state::<Server>().wait_until_ready(app)?;
+    open_window(app, Some(server::url()))?;
+
+    Ok(())
+}
+
+fn open_window(app: &AppHandle, url: Option<Url>) -> tauri::Result<()> {
+    let mut config = app.config().app.windows[0].clone();
+    let on_navigation = app.clone();
+    let on_new_window = app.clone();
+
+    if let Some(url) = url {
+        config.url = WebviewUrl::External(url);
+    }
+
+    WebviewWindowBuilder::from_config(app, &config)?
+        .on_navigation(move |url| {
+            if is_app_url(url) {
+                return true;
+            }
+
+            open_in_browser(&on_navigation, url);
+            false
+        })
+        .on_new_window(move |url, _| {
+            open_in_browser(&on_new_window, &url);
+            NewWindowResponse::Deny
+        })
+        .build()?;
+
+    Ok(())
 }
 
 fn is_app_url(url: &Url) -> bool {

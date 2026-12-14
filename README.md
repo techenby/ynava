@@ -64,7 +64,24 @@ cargo run -- migrate
 npm run desktop
 ```
 
-This starts the server, queue worker and Vite, and opens ynava in a desktop window. Use `npm run dev` to run it in the browser at http://localhost:8000 instead.
+This starts the server, queue worker and Vite, and opens ynava in a desktop window. Its Dock icon carries a yellow DEV banner, so you can tell it from the installed app. Use `npm run dev` to run it in the browser at http://localhost:8000 instead.
+
+### Installing the app
+
+```sh
+npm run desktop:build
+```
+
+This builds `src-tauri/target/release/bundle/macos/Ynava.app`, with its own release build of the server and frontend inside. Move it to `/Applications`. It starts its server on port 8765, so it runs alongside `npm run dev`, and stops it when you quit.
+
+The app reads its settings from `~/Library/Application Support/com.techenby.ynava/.env`, so copy your `.env` there:
+
+```sh
+mkdir -p ~/Library/Application\ Support/com.techenby.ynava
+cp .env ~/Library/Application\ Support/com.techenby.ynava/.env
+```
+
+It runs the migrations each time it opens. The server's log is in `~/Library/Logs/com.techenby.ynava/server.log`. Build and install again to pick up new changes.
 
 ## Development
 
