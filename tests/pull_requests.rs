@@ -1,4 +1,4 @@
-use app::models::ReviewThread;
+use app::models::{ReviewReply, ReviewThread};
 use laravel::model::create;
 use laravel::process::{self, Invocation};
 use laravel::testing::prelude::*;
@@ -288,6 +288,63 @@ async fn a_pull_request_says_why_when_github_cant_load_it(app: Application) {
         .assert_inertia()
         .equals("diff.error", "GitHub said: GraphQL: Could not resolve to a PullRequest")
         .has_count("threads", 0);
+}
+
+#[laravel::test]
+async fn a_pull_request_shows_answers_and_which_threads_its_changes_have_outdated(app: Application) {
+    let current = create!(ReviewThread::factory() { number: 12_u64, commit: "head" })
+        .await
+        .unwrap();
+    let touched = create!(ReviewThread::factory() { number: 12_u64, commit: "old" })
+        .await
+        .unwrap();
+    let untouched = create!(ReviewThread::factory() { number: 12_u64, commit: "old", path: "README.md" })
+        .await
+        .unwrap();
+    let rewritten = create!(ReviewThread::factory() { number: 12_u64, commit: "gone" })
+        .await
+        .unwrap();
+    create!(ReviewReply::factory() { review_thread: &current, body: "Because of the migrations.", commit: "abc1234" })
+        .await
+        .unwrap();
+
+    let _processes = process::fake()
+        .with(
+            "gh pr view *",
+            process::result().output(
+                json!({
+                    "number": 12, "title": "Keep data in SQLite", "url": "https://github.com/techenby/ynava/pull/12",
+                    "author": { "login": "techenby" }, "isDraft": false, "headRefOid": "head",
+                    "headRefName": "sqlite", "baseRefName": "main", "additions": 0, "deletions": 0,
+                })
+                .to_string(),
+            ),
+        )
+        .with(
+            "gh api repos/techenby/ynava/pulls/12/files *",
+            process::result().output("[[]]"),
+        )
+        .with(
+            "gh api repos/techenby/ynava/compare/old...head",
+            process::result().output(json!({ "files": [{ "filename": "src/app.rs" }] }).to_string()),
+        )
+        .with(
+            "gh api repos/techenby/ynava/compare/gone...head",
+            process::result().exit_code(1).error_output("Not Found"),
+        )
+        .prevent_stray_processes();
+
+    app.get("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_inertia()
+        .equals("threads.0.replies.0.body", "Because of the migrations.")
+        .equals("threads.0.replies.0.commit", "abc1234")
+        .missing("outdated")
+        .load_deferred_groups(&["default"])
+        .await
+        .equals("outdated", json!([touched.id, rewritten.id]));
+
+    let _ = untouched;
 }
 
 /// Fakes the `gh` CLI, answering the review queue's query and the own pull requests' query.

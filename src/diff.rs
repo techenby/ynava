@@ -101,6 +101,14 @@ pub async fn pull_request(repository: &str, number: u64) -> laravel::Result<Pull
     Ok(view.into_pull_request(repository))
 }
 
+/// The files that changed from one commit to another, such as since a review thread was written.
+pub async fn paths_changed(repository: &str, from: &str, to: &str) -> laravel::Result<Vec<String>> {
+    let path = format!("repos/{repository}/compare/{from}...{to}");
+    let comparison: Comparison = gh(&["api", &path]).await?;
+
+    Ok(comparison.files.into_iter().map(|file| file.filename).collect())
+}
+
 /// The hunks in a unified diff patch, each line numbered in the old file, the new file or both.
 fn hunks(patch: &str) -> Vec<Hunk> {
     let mut hunks: Vec<Hunk> = Vec::new();
@@ -193,6 +201,17 @@ impl View {
 #[derive(Deserialize)]
 struct Login {
     login: String,
+}
+
+#[derive(Deserialize)]
+struct Comparison {
+    #[serde(default)]
+    files: Vec<ComparedFile>,
+}
+
+#[derive(Deserialize)]
+struct ComparedFile {
+    filename: String,
 }
 
 #[derive(Deserialize)]

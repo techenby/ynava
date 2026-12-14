@@ -15,7 +15,7 @@ Built with [Laravel for Rust](https://laravel.com/rust), Inertia, React, [Flux f
 ## Pages
 
 - **Home**: what needs me now and what's in progress.
-- **Pull requests**: the review queue (PRs where I'm requested, or that changed since my last review, opened straight to the new changes) and my own PRs with their checks, reviews and merge state. Open one to read its changes in ynava and leave draft comments, suggestions and questions on its lines, then send them all to the Solo agent working on it, or start one.
+- **Pull requests**: the review queue (PRs where I'm requested, or that changed since my last review, opened straight to the new changes) and my own PRs with their checks, reviews and merge state. Open one to read its changes in ynava and leave draft comments, suggestions and questions on its lines, then send them all to the Solo agent working on it, or start one. The agent's answers, and the commits it pushed for them, show up on each item, which you can resolve as you go.
 - **Tasks**: my Jira tickets and cards from my Trello boards, with the PRs and running agents that name each one. Start a Solo agent on a task from its row.
 - **Projects**: Solo projects grouped by workspace, with a button to start an agent in each.
 

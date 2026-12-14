@@ -1,7 +1,9 @@
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::models::ReviewReply;
 
 /// Something the user said about one line of a pull request: a comment, a suggested change or a question.
 #[model]
@@ -21,8 +23,12 @@ pub struct ReviewThread {
     /// The Solo agent it was sent to, such as "A: #12".
     pub sent_to: Option<String>,
     pub sent_at: Option<Timestamp>,
+    pub resolved_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[has_many]
+    pub replies: HasMany<ReviewReply>,
 }
 
 /// Which side of the diff the line is on: the old file for removed lines, the new file for the rest.
@@ -46,6 +52,7 @@ pub enum Kind {
 pub enum Status {
     Draft,
     Sent,
+    Answered,
 }
 
 #[factory(ReviewThread)]

@@ -44,7 +44,7 @@ pub async fn store(
         invalid!(project => format!("No Solo project has {repository} as its folder."));
     };
 
-    let prompt = agent_reviews::prompt(&pull, &drafts);
+    let prompt = agent_reviews::prompt(&pull, &drafts)?;
     let agent = match agent_reviews::running_agent(&project, number) {
         Some(agent) => {
             solo::send_input(agent.id, &prompt).await?;

@@ -1,7 +1,7 @@
 import { Dropdown, Heading, Text } from '@fluxui-dev/react';
 import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, ChevronDownIcon, PlusIcon } from '@fluxui-dev/react/icons';
-import { Deferred, Head, Link, router, useForm } from '@inertiajs/react';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Deferred, Head, Link, router, useForm, usePoll } from '@inertiajs/react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 
 import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
@@ -60,7 +60,12 @@ interface Thread {
     commit: string;
     kind: Kind;
     body: string;
-    status: 'draft' | 'sent';
+    status: 'draft' | 'sent' | 'answered';
+    repository: string;
+    resolved_at: string | null;
+    replies: Reply[];
+    /** Set on the page once the outdated check comes back: its file has changed since it was written. */
+    isOutdated?: boolean;
     sent_to: string | null;
     sent_at: string | null;
 }
@@ -71,6 +76,14 @@ interface Props {
     diff: Loaded<Diff>;
     threads: Thread[];
     reviewer?: Loaded<Reviewer>;
+    outdated?: number[];
+}
+
+interface Reply {
+    id: number;
+    body: string;
+    commit: string | null;
+    created_at: string;
 }
 
 /** Who the drafts would go to: the agent already on the pull request, or a new one started in its Solo project. */
@@ -99,7 +112,20 @@ const kindStyles: Record<Kind, string> = {
     question: 'bg-violet-50 text-violet-700',
 };
 
-export default function Show({ repository, number, diff, threads, reviewer }: Props) {
+export default function Show({ repository, number, diff, threads: stored, reviewer, outdated = [] }: Props) {
+    const threads = stored.map((thread) => ({ ...thread, isOutdated: outdated.includes(thread.id) }));
+    const waiting = threads.some((thread) => thread.status === 'sent');
+
+    // Agents post their answers while the page is open, so check for them until every sent thread has one...
+    const poll = usePoll(5000, { only: ['threads'] }, { autoStart: false });
+    useEffect(() => {
+        if (waiting) {
+            poll.start();
+        } else {
+            poll.stop();
+        }
+    }, [waiting]);
+
     const error = errorOf(diff);
     const loaded = readyOr<Diff | null>(diff, null);
     const [composing, setComposing] = useState<Anchor | null>(null);
@@ -342,6 +368,7 @@ function DiffRow({ line, onCompose }: { line: DiffLine; onCompose: () => void })
 
 function ThreadCard({ thread }: { thread: Thread }) {
     const [editing, setEditing] = useState(false);
+    const [expanded, setExpanded] = useState(false);
     const form = useForm({ kind: thread.kind, body: thread.body });
 
     if (editing) {
@@ -385,6 +412,14 @@ function ThreadCard({ thread }: { thread: Thread }) {
                 </span>
                 <ThreadStatus thread={thread} />
                 <span className="flex-1" />
+                {thread.isOutdated && (
+                    <span
+                        title="Its file has changed since you wrote this, so the line may have moved"
+                        className="rounded bg-amber-50 px-1.5 py-px font-medium text-amber-700"
+                    >
+                        Outdated
+                    </span>
+                )}
                 {thread.status === 'draft' && (
                     <button
                         type="button"
@@ -392,6 +427,19 @@ function ThreadCard({ thread }: { thread: Thread }) {
                         className="cursor-pointer text-stone-500 hover:text-stone-900"
                     >
                         Edit
+                    </button>
+                )}
+                {thread.status !== 'draft' && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            thread.resolved_at === null
+                                ? router.post(`/review-threads/${thread.id}/resolution`, {}, { preserveScroll: true })
+                                : router.delete(`/review-threads/${thread.id}/resolution`, { preserveScroll: true })
+                        }
+                        className="cursor-pointer text-stone-500 hover:text-stone-900"
+                    >
+                        {thread.resolved_at === null ? 'Resolve' : 'Reopen'}
                     </button>
                 )}
                 <button
@@ -402,7 +450,54 @@ function ThreadCard({ thread }: { thread: Thread }) {
                     Delete
                 </button>
             </div>
-            <p className="text-sm whitespace-pre-wrap text-stone-900">{thread.body}</p>
+            {thread.resolved_at !== null && !expanded ? (
+                <button
+                    type="button"
+                    onClick={() => setExpanded(true)}
+                    className="cursor-pointer truncate text-left text-sm text-stone-500 hover:text-stone-900"
+                >
+                    {thread.body.split('\n')[0]}
+                    {thread.replies.length > 0 &&
+                        ` · ${thread.replies.length} ${thread.replies.length === 1 ? 'answer' : 'answers'}`}
+                </button>
+            ) : (
+                <>
+                    <p className="text-sm whitespace-pre-wrap text-stone-900">{thread.body}</p>
+                    {thread.replies.map((reply) => (
+                        <ReplyCard key={reply.id} reply={reply} thread={thread} />
+                    ))}
+                    {thread.status === 'sent' && (
+                        <p className="text-xs text-stone-500">Waiting for {thread.sent_to} to answer…</p>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}
+
+function ReplyCard({ reply, thread }: { reply: Reply; thread: Thread }) {
+    const now = useNow();
+
+    return (
+        <div className="mt-1 border-l-2 border-violet-200 pl-2.5">
+            <p className="flex items-center gap-1.5 text-xs text-stone-500">
+                <span className="font-mono text-stone-900">{thread.sent_to ?? 'Agent'}</span>
+                answered · <time dateTime={reply.created_at}>{timeAgo(reply.created_at, now)}</time>
+                {reply.commit && (
+                    <>
+                        {' · '}
+                        <a
+                            href={`https://github.com/${thread.repository}/commit/${reply.commit}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono text-stone-900 underline decoration-stone-300 hover:decoration-stone-900"
+                        >
+                            {reply.commit.slice(0, 7)}
+                        </a>
+                    </>
+                )}
+            </p>
+            <p className="mt-0.5 text-sm whitespace-pre-wrap text-stone-900">{reply.body}</p>
         </div>
     );
 }
@@ -558,6 +653,14 @@ function ThreadStatus({ thread }: { thread: Thread }) {
 
     if (thread.status === 'draft' || thread.sent_at === null) {
         return <span className="text-stone-500">Draft</span>;
+    }
+
+    if (thread.resolved_at !== null) {
+        return <span className="font-medium text-emerald-700">Resolved</span>;
+    }
+
+    if (thread.status === 'answered') {
+        return <span className="text-stone-500">Answered</span>;
     }
 
     return (

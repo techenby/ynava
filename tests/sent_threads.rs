@@ -39,10 +39,14 @@ async fn drafts_go_to_the_agent_already_working_on_the_pull_request(app: Applica
             && prompt.contains("Review from ynava on techenby/ynava#12: Keep data in SQLite")
             && prompt.contains("This pull request is yours to change.")
             && prompt.contains(&format!(
-                "[{}] Question on src/app.rs, line 14:\nWhy before the migrations?",
+                "[{}] Question on src/app.rs, line 14. Answer at ",
                 question.id
             ))
-            && prompt.contains(&format!("[{}] Comment on src/app.rs, line 1:\nRename this", comment.id))
+            && prompt.contains(&format!(
+                "/api/review-threads/{}/replies\nWhy before the migrations?",
+                question.id
+            ))
+            && prompt.contains(&format!("[{}] Comment on src/app.rs, line 1. Answer at ", comment.id))
     });
 
     app.assert_database_has(

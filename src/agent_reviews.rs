@@ -1,8 +1,10 @@
 use std::fmt::Write;
 
+use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::diff::PullRequest;
+use crate::http::handlers::review_replies;
 use crate::links::mentions;
 use crate::models::{Kind, ReviewThread, Side};
 use crate::projects;
@@ -60,10 +62,17 @@ pub fn may_change(pull: &PullRequest) -> bool {
 }
 
 /// The message that hands the drafts to an agent, each under its thread's ID so answers can be matched back.
-pub fn prompt(pull: &PullRequest, threads: &[ReviewThread]) -> String {
+pub fn prompt(pull: &PullRequest, threads: &[ReviewThread]) -> laravel::Result<String> {
+    let example = threads.first().map_or(0, |thread| thread.id);
     let mut prompt = format!(
         "Review from ynava on {}#{}: {}\n{}\nBranch `{}` into `{}`, at commit {}.\n\n{}\n\n\
-         Answer every item below, starting each answer with its number, like \"[{}]\".",
+         Answer every item below. When you've finished one, post your answer to ynava so it shows on that item, \
+         at the address the item gives. Send JSON with a \"body\" (your answer, in Markdown) and, when you pushed \
+         a change for it, the \"commit\" that made it:\n\n\
+         curl -sS -X POST {} -H 'Content-Type: application/json' -H 'Accept: application/json' --data-binary @- <<'JSON'\n\
+         {{\"body\": \"...\", \"commit\": \"...\"}}\n\
+         JSON\n\n\
+         Then give a short summary here too, starting each answer with its number, like \"[{example}]\".",
         pull.repository,
         pull.number,
         pull.title,
@@ -72,23 +81,28 @@ pub fn prompt(pull: &PullRequest, threads: &[ReviewThread]) -> String {
         pull.base_branch,
         pull.head,
         rules(pull),
-        threads.first().map_or(0, |thread| thread.id),
+        replies_url(example)?,
     );
 
     for thread in threads {
         let _ = write!(
             prompt,
-            "\n\n[{}] {} on {}, {}{}:\n{}",
+            "\n\n[{}] {} on {}, {}{}. Answer at {}\n{}",
             thread.id,
             kind_label(thread.kind),
             thread.path,
             line_label(thread),
             commit_label(thread, pull),
+            replies_url(thread.id)?,
             thread.body.trim(),
         );
     }
 
-    prompt
+    Ok(prompt)
+}
+
+fn replies_url(thread: u64) -> laravel::Result<String> {
+    route!(review_replies::store, thread)
 }
 
 fn rules(pull: &PullRequest) -> String {

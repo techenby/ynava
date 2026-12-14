@@ -36,7 +36,13 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
 
     let repository = format!("{owner}/{repo}");
     let (diff, threads) = tokio::join!(diff::of(&repository, number), threads_on(&repository, number));
-    let reviewing = repository.clone();
+    let threads = threads?;
+    let head = diff.as_ref().ok().map(|diff| diff.pull_request.head.clone());
+    let written_at: Vec<(u64, String, String)> = threads
+        .iter()
+        .map(|thread| (thread.id, thread.path.clone(), thread.commit.clone()))
+        .collect();
+    let (reviewing, comparing) = (repository.clone(), repository.clone());
 
     Ok(inertia::render(
         "PullRequests/Show",
@@ -44,17 +50,50 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
             repository,
             number,
             diff => Loaded::from("GitHub", diff),
-            threads => threads?,
+            threads,
             reviewer => inertia::defer(async move || {
                 Ok::<_, laravel::Error>(Loaded::from("Solo", agent_reviews::reviewer(&reviewing, number).await))
+            }),
+            outdated => inertia::defer(async move || {
+                Ok::<_, laravel::Error>(outdated(&comparing, head.as_deref(), &written_at).await)
             }),
         },
     ))
 }
 
+/// The threads whose file has changed since they were written, so their line may no longer say what they're about. A
+/// commit GitHub can't compare, such as one force-pushed away, counts as changed.
+async fn outdated(repository: &str, head: Option<&str>, threads: &[(u64, String, String)]) -> Vec<u64> {
+    let Some(head) = head else { return Vec::new() };
+    let mut commits: Vec<&str> = threads
+        .iter()
+        .map(|(_, _, commit)| commit.as_str())
+        .filter(|commit| *commit != head)
+        .collect();
+    commits.sort_unstable();
+    commits.dedup();
+
+    let mut outdated = Vec::new();
+    for commit in commits {
+        let changed = diff::paths_changed(repository, commit, head).await.ok();
+        outdated.extend(
+            threads
+                .iter()
+                .filter(|(_, path, written_at)| {
+                    written_at == commit && changed.as_ref().is_none_or(|changed| changed.contains(path))
+                })
+                .map(|(id, _, _)| *id),
+        );
+    }
+
+    outdated.sort_unstable();
+    outdated
+}
+
 async fn threads_on(repository: &str, number: u64) -> laravel::Result<Vec<ReviewThread>> {
     ReviewThread::query()
         .filter(ReviewThread::repository.eq(repository) & ReviewThread::number.eq(number))
+        .with(ReviewThread::replies)
         .order_by(ReviewThread::id)
         .get()
         .await
