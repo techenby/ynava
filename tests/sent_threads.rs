@@ -1,4 +1,4 @@
-use app::models::{Kind, ReviewThread, Status};
+use app::models::{Author, Kind, ReviewReply, ReviewThread, Status};
 use laravel::model::create;
 use laravel::process::{self, Invocation, ProcessFake};
 use laravel::testing::prelude::*;
@@ -147,6 +147,69 @@ async fn the_page_says_which_agent_drafts_would_go_to(app: Application) {
         .equals("reviewer.project", "ynava")
         .equals("reviewer.agent", "A: #12")
         .equals("reviewer.agentTools.0.name", "Claude");
+}
+
+#[laravel::test]
+async fn follow_ups_go_with_the_conversation_so_far(app: Application) {
+    let thread = create!(ReviewThread::factory() {
+        number: 12_u64,
+        kind: Kind::Question,
+        body: "Why port 8765?",
+        status: Status::Answered,
+        sent_to: "A: #12",
+        resolved_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(ReviewReply::factory() { review_thread: &thread, body: "It stays clear of 8000." })
+        .await
+        .unwrap();
+    create!(ReviewReply::factory() {
+        review_thread: &thread,
+        author: Author::Me,
+        body: "Is 8000 ever taken?",
+        sent_at: laravel::now(),
+    })
+    .await
+    .unwrap();
+    create!(ReviewReply::factory() { review_thread: &thread, body: "Yes, by npm run dev." })
+        .await
+        .unwrap();
+    let follow_up = create!(ReviewReply::factory() {
+        review_thread: &thread,
+        author: Author::Me,
+        body: "Could it be a constant?",
+    })
+    .await
+    .unwrap();
+    let processes = solo(pull_request("techenby", "techenby/ynava"), &[(257, "A: #12")]);
+
+    app.post("/pull-requests/techenby/ynava/12/sent-threads")
+        .from("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_redirect_back_without_errors();
+
+    processes.assert_ran_where(|process| {
+        let arguments = arguments(process);
+        let Some(prompt) = arguments.get(4) else { return false };
+
+        arguments[..3] == ["processes", "input", "257"]
+            && prompt.contains(&format!(
+                "[{}] Follow-up on the Question on src/app.rs, line 1. Answer at ",
+                thread.id
+            ))
+            && prompt.contains(
+                "I wrote: Why port 8765?\nYou answered: It stays clear of 8000.\nI replied: Is 8000 ever taken?\n\
+                 You answered: Yes, by npm run dev.\nNow I'm asking: Could it be a constant?",
+            )
+    });
+    app.assert_database_has(
+        "review_threads",
+        json!({ "id": thread.id, "status": "sent", "resolved_at": null }),
+    )
+    .await;
+    app.assert_database_missing("review_replies", json!({ "id": follow_up.id, "sent_at": null }))
+        .await;
 }
 
 /// Fakes `gh` answering for the pull request, and Solo with the ynava project whose folder is the repo, running these

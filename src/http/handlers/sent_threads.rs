@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use crate::models::{ReviewThread, Status};
+use crate::models::{Author, ReviewReply, ReviewThread, Status};
 use crate::{agent_reviews, diff, projects, solo};
 
 #[laravel::input]
@@ -23,17 +23,17 @@ pub async fn store(
     }
 
     let repository = format!("{owner}/{repo}");
-    let drafts = ReviewThread::query()
-        .filter(
-            ReviewThread::repository.eq(&repository)
-                & ReviewThread::number.eq(number)
-                & ReviewThread::status.eq(Status::Draft),
-        )
+    let threads: Vec<ReviewThread> = ReviewThread::query()
+        .filter(ReviewThread::repository.eq(&repository) & ReviewThread::number.eq(number))
+        .with(ReviewThread::replies.query(|replies| replies.order_by(ReviewReply::id)))
         .order_by(ReviewThread::id)
         .get()
-        .await?;
-    if drafts.is_empty() {
-        invalid!(threads => "There are no drafts to send.");
+        .await?
+        .into_iter()
+        .filter(|thread| thread.status == Status::Draft || thread.replies.iter().any(ReviewReply::is_unsent_follow_up))
+        .collect();
+    if threads.is_empty() {
+        invalid!(threads => "There are no drafts or follow-ups to send.");
     }
 
     let (pull, project) = tokio::try_join!(
@@ -44,7 +44,7 @@ pub async fn store(
         invalid!(project => format!("No Solo project has {repository} as its folder."));
     };
 
-    let prompt = agent_reviews::prompt(&pull, &drafts)?;
+    let prompt = agent_reviews::prompt(&pull, &threads)?;
     let agent = match agent_reviews::running_agent(&project, number) {
         Some(agent) => {
             solo::send_input(agent.id, &prompt).await?;
@@ -60,18 +60,26 @@ pub async fn store(
         }
     };
 
-    let ids: Vec<u64> = drafts.iter().map(|thread| thread.id).collect();
+    let ids: Vec<u64> = threads.iter().map(|thread| thread.id).collect();
     update!(ReviewThread::query().filter(ReviewThread::id.is_in(&ids)) {
         status: Status::Sent,
         sent_to: &agent,
         sent_at: laravel::now(),
+        resolved_at: None,
+    })
+    .await?;
+    let follow_ups = ReviewReply::query().filter(
+        ReviewReply::review_thread_id.is_in(&ids) & ReviewReply::author.eq(Author::Me) & ReviewReply::sent_at.is_null(),
+    );
+    update!(follow_ups {
+        sent_at: laravel::now()
     })
     .await?;
 
-    let count = drafts.len();
+    let count = threads.len();
     inertia::flash(
         "flux:toast",
-        json!({ "text": format!("Sent {count} {} to {agent}.", if count == 1 { "draft" } else { "drafts" }) }),
+        json!({ "text": format!("Sent {count} {} to {agent}.", if count == 1 { "item" } else { "items" }) }),
     )?;
 
     Ok(Redirect::back())

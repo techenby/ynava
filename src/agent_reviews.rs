@@ -6,7 +6,7 @@ use serde::Serialize;
 use crate::diff::PullRequest;
 use crate::http::handlers::review_replies;
 use crate::links::mentions;
-use crate::models::{Kind, ReviewThread, Side};
+use crate::models::{Author, Kind, ReviewThread, Side, Status};
 use crate::projects;
 use crate::pull_requests::PERSONAL_OWNER;
 use crate::solo::{self, AgentTool, Process, Project};
@@ -87,18 +87,47 @@ pub fn prompt(pull: &PullRequest, threads: &[ReviewThread]) -> laravel::Result<S
     for thread in threads {
         let _ = write!(
             prompt,
-            "\n\n[{}] {} on {}, {}{}. Answer at {}\n{}",
+            "\n\n[{}] {}{} on {}, {}{}. Answer at {}\n{}",
             thread.id,
+            if thread.status == Status::Draft {
+                ""
+            } else {
+                "Follow-up on the "
+            },
             kind_label(thread.kind),
             thread.path,
             line_label(thread),
             commit_label(thread, pull),
             replies_url(thread.id)?,
-            thread.body.trim(),
+            conversation(thread),
         );
     }
 
     Ok(prompt)
+}
+
+/// What an item says: a new draft's text, or for a thread sent before, what's been said so far and the user's new
+/// follow-up, so an agent that wasn't there for it still has the whole conversation.
+fn conversation(thread: &ReviewThread) -> String {
+    if thread.status == Status::Draft {
+        return thread.body.trim().to_owned();
+    }
+
+    let mut earlier = format!("I wrote: {}", thread.body.trim());
+    let mut now = Vec::new();
+    for reply in thread.replies.iter() {
+        match (reply.author, reply.sent_at.is_some()) {
+            (Author::Agent, _) => {
+                let _ = write!(earlier, "\nYou answered: {}", reply.body.trim());
+            }
+            (Author::Me, true) => {
+                let _ = write!(earlier, "\nI replied: {}", reply.body.trim());
+            }
+            (Author::Me, false) => now.push(reply.body.trim()),
+        }
+    }
+
+    format!("{earlier}\nNow I'm asking: {}", now.join("\n\n"))
 }
 
 fn replies_url(thread: u64) -> laravel::Result<String> {

@@ -2,7 +2,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{ReviewReply, ReviewThread, Status};
+use crate::models::{Author, ReviewReply, ReviewThread, Status};
 
 #[laravel::input(fills = ReviewReply)]
 #[validate(anyone)]
@@ -20,6 +20,7 @@ pub async fn store(
 ) -> laravel::Result<(StatusCode, Json<serde_json::Value>)> {
     let reply = create!(ReviewReply {
         review_thread: &review_thread,
+        author: Author::Agent,
         ..input
     })
     .await?;

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::links::mentions;
 use crate::loaded::Loaded;
-use crate::models::{ReviewThread, ViewedFile};
+use crate::models::{ReviewReply, ReviewThread, ViewedFile};
 use crate::{agent_reviews, diff, pull_requests, reviews, solo};
 
 pub async fn index() -> Page {
@@ -101,7 +101,7 @@ async fn outdated(repository: &str, head: Option<&str>, threads: &[(u64, String,
 async fn threads_on(repository: &str, number: u64) -> laravel::Result<Vec<ReviewThread>> {
     ReviewThread::query()
         .filter(ReviewThread::repository.eq(repository) & ReviewThread::number.eq(number))
-        .with(ReviewThread::replies)
+        .with(ReviewThread::replies.query(|replies| replies.order_by(ReviewReply::id)))
         .order_by(ReviewThread::id)
         .get()
         .await

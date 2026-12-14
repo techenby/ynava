@@ -96,7 +96,9 @@ interface ViewedFile {
 
 interface Reply {
     id: number;
+    author: 'agent' | 'me';
     body: string;
+    sent_at: string | null;
     commit: string | null;
     created_at: string;
 }
@@ -190,6 +192,7 @@ export default function Show({
                 <SendBar
                     url={`/pull-requests/${repository}/${number}/sent-threads`}
                     drafts={threads.filter((thread) => thread.status === 'draft').length}
+                    followUps={threads.filter(hasUnsentFollowUp).length}
                     reviewer={reviewer}
                 />
             )}
@@ -457,6 +460,7 @@ function DiffRow({ line, tokens, onCompose }: { line: DiffLine; tokens?: ThemedT
 function ThreadCard({ thread }: { thread: Thread }) {
     const [editing, setEditing] = useState(false);
     const [expanded, setExpanded] = useState(false);
+    const [replying, setReplying] = useState(false);
     const form = useForm({ kind: thread.kind, body: thread.body });
 
     if (editing) {
@@ -546,7 +550,7 @@ function ThreadCard({ thread }: { thread: Thread }) {
                 >
                     {thread.body.split('\n')[0]}
                     {thread.replies.length > 0 &&
-                        ` · ${thread.replies.length} ${thread.replies.length === 1 ? 'answer' : 'answers'}`}
+                        ` · ${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`}
                 </button>
             ) : (
                 <>
@@ -557,6 +561,18 @@ function ThreadCard({ thread }: { thread: Thread }) {
                     {thread.status === 'sent' && (
                         <p className="text-xs text-stone-500">Waiting for {thread.sent_to} to answer…</p>
                     )}
+                    {thread.status !== 'draft' &&
+                        (replying ? (
+                            <FollowUpForm thread={thread} onDone={() => setReplying(false)} />
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setReplying(true)}
+                                className="self-start cursor-pointer text-xs text-stone-500 hover:text-stone-900"
+                            >
+                                Reply
+                            </button>
+                        ))}
                 </>
             )}
         </div>
@@ -567,10 +583,34 @@ function ReplyCard({ reply, thread }: { reply: Reply; thread: Thread }) {
     const now = useNow();
 
     return (
-        <div className="mt-1 border-l-2 border-violet-200 pl-2.5">
+        <div className={`mt-1 border-l-2 pl-2.5 ${reply.author === 'me' ? 'border-stone-300' : 'border-violet-200'}`}>
             <p className="flex items-center gap-1.5 text-xs text-stone-500">
-                <span className="font-mono text-stone-900">{thread.sent_to ?? 'Agent'}</span>
-                answered · <time dateTime={reply.created_at}>{timeAgo(reply.created_at, now)}</time>
+                {reply.author === 'me' ? (
+                    <>
+                        <span className="text-stone-900">You</span>
+                        {reply.sent_at === null ? (
+                            <>
+                                · Not sent yet ·
+                                <button
+                                    type="button"
+                                    onClick={() => router.delete(`/follow-ups/${reply.id}`, { preserveScroll: true })}
+                                    className="cursor-pointer hover:text-[#f53003]"
+                                >
+                                    Delete
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                replied · <time dateTime={reply.created_at}>{timeAgo(reply.created_at, now)}</time>
+                            </>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <span className="font-mono text-stone-900">{thread.sent_to ?? 'Agent'}</span>
+                        answered · <time dateTime={reply.created_at}>{timeAgo(reply.created_at, now)}</time>
+                    </>
+                )}
                 {reply.commit && (
                     <>
                         {' · '}
@@ -760,7 +800,17 @@ function ThreadStatus({ thread }: { thread: Thread }) {
 }
 
 /** Sends every draft as one message: to the agent already on the pull request, or to a new one the user picks. */
-function SendBar({ url, drafts, reviewer }: { url: string; drafts: number; reviewer?: Loaded<Reviewer> }) {
+function SendBar({
+    url,
+    drafts,
+    followUps,
+    reviewer,
+}: {
+    url: string;
+    drafts: number;
+    followUps: number;
+    reviewer?: Loaded<Reviewer>;
+}) {
     const form = useForm<{ agent_tool_id: number | null }>({ agent_tool_id: null });
     const error =
         (form.errors as Record<string, string | undefined>).threads ??
@@ -774,16 +824,16 @@ function SendBar({ url, drafts, reviewer }: { url: string; drafts: number; revie
 
     return (
         <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs">
-            <span className="text-stone-900">
-                {drafts === 0 ? 'No drafts' : `${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`}
-            </span>
+            <span className="text-stone-900">{toSend(drafts, followUps)}</span>
             <span className="min-w-0 flex-1 text-stone-500">
                 <Deferred data="reviewer" fallback={<>Looking for its agent in Solo…</>}>
                     <ReviewerSummary reviewer={reviewer} />
                 </Deferred>
             </span>
             {error && <span className="text-[#f53003]">{error}</span>}
-            {drafts > 0 && reviewer && <SendButton reviewer={reviewer} processing={form.processing} onSend={send} />}
+            {drafts + followUps > 0 && reviewer && (
+                <SendButton reviewer={reviewer} processing={form.processing} onSend={send} />
+            )}
         </div>
     );
 }
@@ -911,4 +961,43 @@ function useHighlightedLines(file: ChangedFile, enabled: boolean): Map<string, T
     }, [enabled, language, file, tokens]);
 
     return tokens;
+}
+
+function hasUnsentFollowUp(thread: Thread): boolean {
+    return thread.replies.some((reply) => reply.author === 'me' && reply.sent_at === null);
+}
+
+/** What's waiting to go to the agent, such as "2 drafts · 1 follow-up". */
+function toSend(drafts: number, followUps: number): string {
+    const parts = [
+        drafts > 0 && `${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`,
+        followUps > 0 && `${followUps} ${followUps === 1 ? 'follow-up' : 'follow-ups'}`,
+    ].filter(Boolean);
+
+    return parts.length > 0 ? parts.join(' · ') : 'Nothing to send';
+}
+
+function FollowUpForm({ thread, onDone }: { thread: Thread; onDone: () => void }) {
+    const form = useForm({ body: '' });
+
+    return (
+        <form
+            className="mt-1 flex flex-col gap-2"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post(`/review-threads/${thread.id}/follow-ups`, { preserveScroll: true, onSuccess: onDone });
+            }}
+        >
+            <BodyField
+                value={form.data.body}
+                onChange={(body) => form.setData('body', body)}
+                error={form.errors.body}
+                placeholder="Ask a follow-up, or push back on the answer"
+            />
+            <div className="flex gap-2">
+                <PrimaryButton disabled={form.processing}>Save reply</PrimaryButton>
+                <QuietButton onClick={onDone}>Cancel</QuietButton>
+            </div>
+        </form>
+    );
 }
