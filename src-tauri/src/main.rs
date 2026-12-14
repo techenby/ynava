@@ -33,7 +33,7 @@ fn main() {
                     handle
                         .dialog()
                         .message(error.to_string())
-                        .title("Ynava couldn't start")
+                        .title("ynava couldn't start")
                         .kind(MessageDialogKind::Error)
                         .blocking_show();
                     handle.exit(1);
@@ -43,7 +43,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building the Ynava desktop app");
+        .expect("error while building the ynava desktop app");
 
     app.run(|app, event| {
         if let RunEvent::Exit = event

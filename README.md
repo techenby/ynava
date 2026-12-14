@@ -71,7 +71,7 @@ This starts the server, queue worker and Vite, and opens ynava in a desktop wind
 npm run desktop:build
 ```
 
-This builds `src-tauri/target/release/bundle/macos/Ynava.app`, with its own release build of the server and frontend inside. Move it to `/Applications`. It starts its server on port 8765, so it runs alongside `npm run dev`, and stops it when you quit.
+This builds `src-tauri/target/release/bundle/macos/ynava.app`, with its own release build of the server and frontend inside. Move it to `/Applications`. It starts its server on port 8765, so it runs alongside `npm run dev`, and stops it when you quit.
 
 The app reads its settings from `~/Library/Application Support/com.techenby.ynava/.env`, so copy your `.env` there:
 

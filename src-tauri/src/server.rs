@@ -79,7 +79,7 @@ fn environment(app: &AppHandle) -> Result<Vec<(String, String)>, Box<dyn Error>>
     let path = env_path(app)?;
 
     if !path.exists() {
-        return Err(format!("Ynava reads its settings from {}. Copy your .env there.", path.display()).into());
+        return Err(format!("ynava reads its settings from {}. Copy your .env there.", path.display()).into());
     }
 
     let mut env = Vec::new();
