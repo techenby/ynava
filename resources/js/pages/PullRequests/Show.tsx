@@ -159,14 +159,15 @@ export default function Show({
     const loaded = readyOr<Diff | null>(diff, null);
     const [composing, setComposing] = useState<Anchor | null>(null);
     const { pageHeaderRef, compactBarRef, stuck, compactBarHeight } = useStickyPageHeader();
-    const sendBar = loaded && (
-        <SendBar
-            url={`/pull-requests/${repository}/${number}/sent-threads`}
-            drafts={threads.filter((thread) => thread.status === 'draft').length}
-            followUps={threads.filter(hasUnsentFollowUp).length}
-            reviewer={reviewer}
-        />
-    );
+    const sendBarProps = {
+        url: `/pull-requests/${repository}/${number}/sent-threads`,
+        drafts: threads.filter((thread) => thread.status === 'draft').length,
+        followUps: threads.filter(hasUnsentFollowUp).length,
+        reviewer,
+    };
+    const sendBar = loaded && <SendBar {...sendBarProps} />;
+    const compactSendBar = loaded && <SendBar {...sendBarProps} compact />;
+    const viewed = loaded ? viewedCount(loaded.files, viewedFiles) : 0;
 
     const anchored = new Set(
         loaded?.files.flatMap((file) =>
@@ -211,20 +212,22 @@ export default function Show({
                     <div
                         ref={compactBarRef}
                         aria-hidden={!stuck}
-                        className={`absolute inset-x-0 top-0 border-b border-stone-200 bg-stone-50 px-5 py-2 transition ${
+                        className={`absolute inset-x-0 top-0 flex h-10 items-center gap-4 border-b border-stone-200 bg-stone-50 px-5 transition ${
                             stuck ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'
                         }`}
                     >
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
                             <p className="min-w-0 truncate text-sm font-semibold text-stone-900">
                                 {loaded.pullRequest.title}{' '}
                                 <span className="font-normal text-stone-500">#{loaded.pullRequest.number}</span>
                             </p>
-                            <span className="flex-none text-xs whitespace-nowrap text-stone-500">
-                                {viewedCount(loaded.files, viewedFiles)} of {loaded.files.length} viewed
+                            <span className="flex-none text-xs whitespace-nowrap text-stone-500 tabular-nums">
+                                <span className="font-semibold text-stone-900">{viewed}</span> of {loaded.files.length}{' '}
+                                viewed
                             </span>
-                            <div className="min-w-0 flex-1">{stuck && sendBar}</div>
                         </div>
+                        {stuck && compactSendBar}
+                        <ReviewProgress viewed={viewed} total={loaded.files.length} />
                     </div>
                 </div>
             )}
@@ -939,11 +942,14 @@ function SendBar({
     drafts,
     followUps,
     reviewer,
+    compact = false,
 }: {
     url: string;
     drafts: number;
     followUps: number;
     reviewer?: Loaded<Reviewer>;
+    /** One line for the bar across the top once the page has scrolled, rather than a card. */
+    compact?: boolean;
 }) {
     const form = useForm<{ agent_tool_id: number | null }>({ agent_tool_id: null });
     const error =
@@ -956,6 +962,26 @@ function SendBar({
         form.post(url, { preserveScroll: true });
     };
 
+    const button = drafts + followUps > 0 && reviewer && (
+        <SendButton reviewer={reviewer} processing={form.processing} onSend={send} />
+    );
+
+    if (compact) {
+        return (
+            <div className="flex flex-none items-center gap-2.5 text-xs whitespace-nowrap">
+                <span className="text-stone-900">{toSend(drafts, followUps)}</span>
+                <span className="text-stone-300">·</span>
+                <span className="text-stone-500">
+                    <Deferred data="reviewer" fallback={<>Looking for its agent…</>}>
+                        <ReviewerSummary reviewer={reviewer} compact />
+                    </Deferred>
+                </span>
+                {error && <span className="text-[#f53003]">{error}</span>}
+                {button}
+            </div>
+        );
+    }
+
     return (
         <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs">
             <span className="text-stone-900">{toSend(drafts, followUps)}</span>
@@ -965,14 +991,12 @@ function SendBar({
                 </Deferred>
             </span>
             {error && <span className="text-[#f53003]">{error}</span>}
-            {drafts + followUps > 0 && reviewer && (
-                <SendButton reviewer={reviewer} processing={form.processing} onSend={send} />
-            )}
+            {button}
         </div>
     );
 }
 
-function ReviewerSummary({ reviewer }: { reviewer?: Loaded<Reviewer> }) {
+function ReviewerSummary({ reviewer, compact = false }: { reviewer?: Loaded<Reviewer>; compact?: boolean }) {
     if (reviewer === undefined) {
         return null;
     }
@@ -983,6 +1007,20 @@ function ReviewerSummary({ reviewer }: { reviewer?: Loaded<Reviewer> }) {
     }
 
     const { project, agent, agentIsRunning } = reviewer as Reviewer;
+    const name = agent !== null && <span className="font-mono text-stone-900">{agent}</span>;
+
+    if (compact) {
+        if (project === null) {
+            return <>No Solo project for this repo</>;
+        }
+
+        if (agent === null) {
+            return <>No agent running · sending starts one</>;
+        }
+
+        return agentIsRunning ? <>Goes to {name}</> : <>{name} stopped · sending starts it again</>;
+    }
+
     if (project === null) {
         return <>No Solo project has this repo as its folder.</>;
     }
@@ -990,18 +1028,36 @@ function ReviewerSummary({ reviewer }: { reviewer?: Loaded<Reviewer> }) {
     if (agent !== null && !agentIsRunning) {
         return (
             <>
-                <span className="font-mono text-stone-900">{agent}</span> is stopped in {project}. Sending starts it
-                again.
+                {name} is stopped in {project}. Sending starts it again.
             </>
         );
     }
 
     return agent !== null ? (
         <>
-            Drafts go to <span className="font-mono text-stone-900">{agent}</span> in {project}.
+            Drafts go to {name} in {project}.
         </>
     ) : (
         <>No agent is working on it in {project}. Sending starts one.</>
+    );
+}
+
+/** How far through the review the user is, as a line along the bottom edge of the bar, in the app icon's colours. */
+function ReviewProgress({ viewed, total }: { viewed: number; total: number }) {
+    return (
+        <div
+            role="progressbar"
+            aria-valuenow={viewed}
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-label={`${viewed} of ${total} files viewed`}
+            className="absolute inset-x-0 -bottom-px h-0.5 bg-stone-200"
+        >
+            <div
+                className="h-full rounded-r-xs bg-linear-to-r from-[#FF7DB4] to-[#654EA3] transition-[width]"
+                style={{ width: `${total === 0 ? 0 : (viewed / total) * 100}%` }}
+            />
+        </div>
     );
 }
 
