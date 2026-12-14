@@ -7,7 +7,7 @@ import {
     PlusIcon,
 } from '@fluxui-dev/react/icons';
 import { Deferred, Head, Link, router, useForm, usePoll } from '@inertiajs/react';
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
@@ -158,6 +158,15 @@ export default function Show({
     const error = errorOf(diff);
     const loaded = readyOr<Diff | null>(diff, null);
     const [composing, setComposing] = useState<Anchor | null>(null);
+    const { pageHeaderRef, compactBarRef, stuck, compactBarHeight } = useStickyPageHeader();
+    const sendBar = loaded && (
+        <SendBar
+            url={`/pull-requests/${repository}/${number}/sent-threads`}
+            drafts={threads.filter((thread) => thread.status === 'draft').length}
+            followUps={threads.filter(hasUnsentFollowUp).length}
+            reviewer={reviewer}
+        />
+    );
 
     const anchored = new Set(
         loaded?.files.flatMap((file) =>
@@ -178,27 +187,46 @@ export default function Show({
                 Pull requests
             </Link>
 
-            {loaded ? (
-                <Header pull={loaded.pullRequest} />
-            ) : (
-                <Heading level={1} className="mt-2 text-[22px] font-bold text-stone-900">
-                    {repositoryName(repository)} #{number}
-                </Heading>
-            )}
+            <div ref={pageHeaderRef}>
+                {loaded ? (
+                    <Header pull={loaded.pullRequest} />
+                ) : (
+                    <Heading level={1} className="mt-2 text-[22px] font-bold text-stone-900">
+                        {repositoryName(repository)} #{number}
+                    </Heading>
+                )}
 
-            {error !== null && (
-                <p className="mt-6 rounded-[10px] border border-stone-200 bg-white px-3 py-2.5 text-sm text-[#f53003]">
-                    {error}
-                </p>
-            )}
+                {error !== null && (
+                    <p className="mt-6 rounded-[10px] border border-stone-200 bg-white px-3 py-2.5 text-sm text-[#f53003]">
+                        {error}
+                    </p>
+                )}
+
+                {loaded && <div className="mt-4">{sendBar}</div>}
+            </div>
 
             {loaded && (
-                <SendBar
-                    url={`/pull-requests/${repository}/${number}/sent-threads`}
-                    drafts={threads.filter((thread) => thread.status === 'draft').length}
-                    followUps={threads.filter(hasUnsentFollowUp).length}
-                    reviewer={reviewer}
-                />
+                // Takes no room in the page, so sliding in once the header above has scrolled away moves nothing...
+                <div className="sticky top-0 z-30 -mx-5 h-0">
+                    <div
+                        ref={compactBarRef}
+                        aria-hidden={!stuck}
+                        className={`absolute inset-x-0 top-0 border-b border-stone-200 bg-stone-50 px-5 py-2 transition ${
+                            stuck ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'
+                        }`}
+                    >
+                        <div className="flex items-center gap-3">
+                            <p className="min-w-0 truncate text-sm font-semibold text-stone-900">
+                                {loaded.pullRequest.title}{' '}
+                                <span className="font-normal text-stone-500">#{loaded.pullRequest.number}</span>
+                            </p>
+                            <span className="flex-none text-xs whitespace-nowrap text-stone-500">
+                                {viewedCount(loaded.files, viewedFiles)} of {loaded.files.length} viewed
+                            </span>
+                            <div className="min-w-0 flex-1">{stuck && sendBar}</div>
+                        </div>
+                    </div>
+                </div>
             )}
 
             {elsewhere.length > 0 && (
@@ -220,7 +248,10 @@ export default function Show({
             )}
 
             {loaded && (
-                <div className="mt-6 flex flex-col gap-4">
+                <div
+                    className="mt-6 flex flex-col gap-4"
+                    style={{ '--page-header': `${stuck ? compactBarHeight : 0}px` } as CSSProperties}
+                >
                     <p className="-mb-1.5 text-xs text-stone-500">
                         {viewedCount(loaded.files, viewedFiles)} of {loaded.files.length}{' '}
                         {loaded.files.length === 1 ? 'file' : 'files'} viewed
@@ -368,9 +399,12 @@ function FileDiff({
     };
 
     return (
-        <section ref={sectionRef} className="scroll-mt-2 overflow-clip rounded-[10px] border border-stone-200 bg-white">
+        <section
+            ref={sectionRef}
+            className="scroll-mt-[calc(var(--page-header,0px)+8px)] overflow-clip rounded-[10px] border border-stone-200 bg-white"
+        >
             <header
-                className={`sticky top-0 z-20 flex items-center gap-2 bg-stone-50 px-3 py-2 text-xs ${collapsed ? '' : 'border-b border-stone-200'}`}
+                className={`sticky top-(--page-header,0px) z-20 flex items-center gap-2 bg-stone-50 px-3 py-2 text-xs ${collapsed ? '' : 'border-b border-stone-200'}`}
             >
                 <button
                     type="button"
@@ -923,7 +957,7 @@ function SendBar({
     };
 
     return (
-        <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs">
             <span className="text-stone-900">{toSend(drafts, followUps)}</span>
             <span className="min-w-0 flex-1 text-stone-500">
                 <Deferred data="reviewer" fallback={<>Looking for its agent in Solo…</>}>
@@ -1125,4 +1159,41 @@ function isWithin(anchor: Anchor, selection: Anchor): boolean {
         anchor.line >= (selection.startLine ?? selection.line) &&
         anchor.line <= selection.line
     );
+}
+
+/**
+ * Whether the page's header has scrolled out of view, so a compact copy shows at the top instead, and that copy's
+ * height, so each file's header can stick just below it.
+ */
+function useStickyPageHeader() {
+    const pageHeaderRef = useRef<HTMLDivElement>(null);
+    const compactBarRef = useRef<HTMLDivElement>(null);
+    const [stuck, setStuck] = useState(false);
+    const [compactBarHeight, setCompactBarHeight] = useState(0);
+
+    useEffect(() => {
+        const header = pageHeaderRef.current;
+        if (header === null) {
+            return;
+        }
+
+        const intersection = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting));
+        intersection.observe(header);
+
+        return () => intersection.disconnect();
+    }, []);
+
+    useEffect(() => {
+        const bar = compactBarRef.current;
+        if (bar === null) {
+            return;
+        }
+
+        const resize = new ResizeObserver(() => setCompactBarHeight(bar.offsetHeight));
+        resize.observe(bar);
+
+        return () => resize.disconnect();
+    }, []);
+
+    return { pageHeaderRef, compactBarRef, stuck, compactBarHeight };
 }
