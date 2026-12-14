@@ -1,3 +1,5 @@
+use app::models::ReviewThread;
+use laravel::model::create;
 use laravel::process::{self, Invocation};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -195,6 +197,97 @@ async fn own_pull_requests_name_the_agent_whose_name_points_at_them(app: Applica
         .equals("ownPullRequests.0.isPersonal", true)
         .equals("ownPullRequests.1.number", 31)
         .equals("ownPullRequests.1.agent", Value::Null);
+}
+
+#[laravel::test]
+async fn a_pull_request_shows_its_changes_line_by_line_with_its_threads(app: Application) {
+    create!(ReviewThread::factory() { repository: "techenby/ynava", number: 12_u64, body: "Why here?" })
+        .await
+        .unwrap();
+    create!(ReviewThread::factory() { repository: "techenby/ynava", number: 13_u64 })
+        .await
+        .unwrap();
+
+    let _processes = process::fake()
+        .with(
+            "gh pr view 12 --repo techenby/ynava *",
+            process::result().output(
+                json!({
+                    "number": 12,
+                    "title": "Keep data in SQLite",
+                    "url": "https://github.com/techenby/ynava/pull/12",
+                    "author": { "login": "techenby" },
+                    "isDraft": false,
+                    "headRefOid": "abc123",
+                    "headRefName": "sqlite",
+                    "baseRefName": "main",
+                    "additions": 2,
+                    "deletions": 1,
+                })
+                .to_string(),
+            ),
+        )
+        .with(
+            "gh api repos/techenby/ynava/pulls/12/files *",
+            process::result().output(
+                json!([
+                    [{
+                        "filename": "src/app.rs",
+                        "status": "modified",
+                        "additions": 2,
+                        "deletions": 1,
+                        "patch": "@@ -10,3 +10,4 @@ fn configure() {\n     let app = App::new();\n-    app.postgres();\n+    app.sqlite();\n+    app.migrate();\n\\ No newline at end of file",
+                    }],
+                    [{ "filename": "public/icon.png", "status": "added", "additions": 0, "deletions": 0 }],
+                ])
+                .to_string(),
+            ),
+        )
+        .prevent_stray_processes();
+
+    app.get("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_inertia()
+        .component("PullRequests/Show")
+        .equals("diff.pullRequest.title", "Keep data in SQLite")
+        .equals("diff.pullRequest.head", "abc123")
+        .equals("diff.pullRequest.isPersonal", true)
+        .has_count("diff.files", 2)
+        .equals("diff.files.0.hunks.0.header", "@@ -10,3 +10,4 @@ fn configure() {")
+        .has_count("diff.files.0.hunks.0.lines", 4)
+        .equals(
+            "diff.files.0.hunks.0.lines.0",
+            json!({ "kind": "context", "old": 10, "new": 10, "text": "    let app = App::new();" }),
+        )
+        .equals(
+            "diff.files.0.hunks.0.lines.1",
+            json!({ "kind": "removed", "old": 11, "new": null, "text": "    app.postgres();" }),
+        )
+        .equals(
+            "diff.files.0.hunks.0.lines.3",
+            json!({ "kind": "added", "old": null, "new": 12, "text": "    app.migrate();" }),
+        )
+        .has_count("diff.files.1.hunks", 0)
+        .has_count("threads", 1)
+        .equals("threads.0.body", "Why here?");
+}
+
+#[laravel::test]
+async fn a_pull_request_says_why_when_github_cant_load_it(app: Application) {
+    let _processes = process::fake()
+        .with(
+            "gh *",
+            process::result()
+                .exit_code(1)
+                .error_output("GraphQL: Could not resolve to a PullRequest"),
+        )
+        .prevent_stray_processes();
+
+    app.get("/pull-requests/techenby/ynava/99")
+        .await
+        .assert_inertia()
+        .equals("diff.error", "GitHub said: GraphQL: Could not resolve to a PullRequest")
+        .has_count("threads", 0);
 }
 
 /// Fakes the `gh` CLI, answering the review queue's query and the own pull requests' query.

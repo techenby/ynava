@@ -1,0 +1,534 @@
+import { Heading, Text } from '@fluxui-dev/react';
+import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, PlusIcon } from '@fluxui-dev/react/icons';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Fragment, type ReactNode, useState } from 'react';
+
+import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
+import AppLayout from '../../layouts/AppLayout';
+import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
+
+interface PullRequest {
+    repository: string;
+    number: number;
+    title: string;
+    url: string;
+    author: string | null;
+    isDraft: boolean;
+    isPersonal: boolean;
+    head: string;
+    headBranch: string;
+    baseBranch: string;
+    additions: number;
+    deletions: number;
+}
+
+interface DiffLine {
+    kind: 'context' | 'added' | 'removed';
+    old: number | null;
+    new: number | null;
+    text: string;
+}
+
+interface Hunk {
+    header: string;
+    lines: DiffLine[];
+}
+
+interface ChangedFile {
+    path: string;
+    previousPath: string | null;
+    status: string;
+    additions: number;
+    deletions: number;
+    hunks: Hunk[];
+}
+
+interface Diff {
+    pullRequest: PullRequest;
+    files: ChangedFile[];
+}
+
+type Side = 'left' | 'right';
+type Kind = 'comment' | 'suggestion' | 'question';
+
+interface Thread {
+    id: number;
+    path: string;
+    line: number;
+    side: Side;
+    commit: string;
+    kind: Kind;
+    body: string;
+    status: 'draft';
+}
+
+interface Props {
+    repository: string;
+    number: number;
+    diff: Loaded<Diff>;
+    threads: Thread[];
+}
+
+/** Where a thread sits: a file, a side of the diff, and a line number on that side. */
+interface Anchor {
+    path: string;
+    side: Side;
+    line: number;
+}
+
+const kinds: { value: Kind; label: string }[] = [
+    { value: 'comment', label: 'Comment' },
+    { value: 'suggestion', label: 'Suggestion' },
+    { value: 'question', label: 'Question' },
+];
+
+const kindStyles: Record<Kind, string> = {
+    comment: 'bg-stone-100 text-stone-600',
+    suggestion: 'bg-emerald-50 text-emerald-700',
+    question: 'bg-violet-50 text-violet-700',
+};
+
+export default function Show({ repository, number, diff, threads }: Props) {
+    const error = errorOf(diff);
+    const loaded = readyOr<Diff | null>(diff, null);
+    const [composing, setComposing] = useState<Anchor | null>(null);
+
+    const anchored = new Set(
+        loaded?.files.flatMap((file) =>
+            file.hunks.flatMap((hunk) => hunk.lines.flatMap((line) => anchorsOf(file.path, line).map(key))),
+        ) ?? [],
+    );
+    const elsewhere = threads.filter((thread) => !anchored.has(key(thread)));
+
+    return (
+        <>
+            <Head title={loaded ? `${loaded.pullRequest.title} #${number}` : `#${number}`} />
+
+            <Link
+                href="/pull-requests"
+                className="inline-flex items-center gap-1 text-xs text-stone-500 hover:text-stone-900"
+            >
+                <ArrowLeftIcon className="size-3.5" />
+                Pull requests
+            </Link>
+
+            {loaded ? (
+                <Header pull={loaded.pullRequest} drafts={threads.length} />
+            ) : (
+                <Heading level={1} className="mt-2 text-[22px] font-bold text-stone-900">
+                    {repositoryName(repository)} #{number}
+                </Heading>
+            )}
+
+            {error !== null && (
+                <p className="mt-6 rounded-[10px] border border-stone-200 bg-white px-3 py-2.5 text-sm text-[#f53003]">
+                    {error}
+                </p>
+            )}
+
+            {elsewhere.length > 0 && (
+                <section className="mt-6">
+                    <h2 className="mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
+                        Not on a changed line
+                    </h2>
+                    <div className="flex flex-col gap-2">
+                        {elsewhere.map((thread) => (
+                            <div key={thread.id} className="rounded-[10px] border border-stone-200 bg-white">
+                                <p className="border-b border-stone-200 px-3 py-1.5 font-mono text-xs text-stone-500">
+                                    {thread.path}:{thread.line}
+                                </p>
+                                <ThreadCard thread={thread} />
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {loaded && (
+                <div className="mt-6 flex flex-col gap-4">
+                    {loaded.files.map((file) => (
+                        <FileDiff
+                            key={file.path}
+                            file={file}
+                            threads={threads.filter((thread) => thread.path === file.path)}
+                            composing={composing}
+                            onCompose={setComposing}
+                            storeUrl={`/pull-requests/${repository}/${number}/threads`}
+                            head={loaded.pullRequest.head}
+                        />
+                    ))}
+                </div>
+            )}
+        </>
+    );
+}
+
+Show.layout = (page: ReactNode) => <AppLayout wide>{page}</AppLayout>;
+
+function Header({ pull, drafts }: { pull: PullRequest; drafts: number }) {
+    return (
+        <header className="mt-2">
+            <div className="flex items-start gap-3">
+                <Heading level={1} className="min-w-0 flex-1 text-[22px] font-bold text-stone-900">
+                    {pull.title} <span className="font-normal text-stone-500">#{pull.number}</span>
+                </Heading>
+                <a
+                    href={pull.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex h-[26px] flex-none items-center gap-1 rounded-md border border-stone-200 bg-white px-2.5 text-xs whitespace-nowrap text-stone-500 hover:text-stone-900"
+                >
+                    On GitHub
+                    <ArrowTopRightOnSquareIcon className="size-3.5" />
+                </a>
+            </div>
+            <Text size="sm" className="mt-1 flex flex-wrap items-center gap-1 text-xs text-stone-500">
+                {pull.isDraft ? <DraftPullRequestIcon /> : <PullRequestIcon />}
+                {repositoryName(pull.repository)} · {pull.isPersonal ? 'Personal' : 'Work'}
+                {pull.author && ` · ${pull.author}`} ·{' '}
+                <code className="font-mono">
+                    {pull.headBranch} → {pull.baseBranch}
+                </code>{' '}
+                · <span className="text-emerald-700">+{pull.additions}</span>{' '}
+                <span className="text-[#f53003]">−{pull.deletions}</span>
+                {drafts > 0 && ` · ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`}
+            </Text>
+        </header>
+    );
+}
+
+function FileDiff({
+    file,
+    threads,
+    composing,
+    onCompose,
+    storeUrl,
+    head,
+}: {
+    file: ChangedFile;
+    threads: Thread[];
+    composing: Anchor | null;
+    onCompose: (anchor: Anchor | null) => void;
+    storeUrl: string;
+    head: string;
+}) {
+    return (
+        <section className="overflow-hidden rounded-[10px] border border-stone-200 bg-white">
+            <header className="flex items-center gap-2 border-b border-stone-200 bg-stone-50 px-3 py-2 text-xs">
+                <span className="min-w-0 flex-1 truncate font-mono text-stone-900">
+                    {file.previousPath && <span className="text-stone-500">{file.previousPath} → </span>}
+                    {file.path}
+                </span>
+                <span className="text-stone-500">{file.status}</span>
+                <span className="text-emerald-700">+{file.additions}</span>
+                <span className="text-[#f53003]">−{file.deletions}</span>
+            </header>
+
+            {file.hunks.length === 0 ? (
+                <p className="px-3 py-2.5 text-sm text-stone-500">GitHub doesn't show a diff for this file.</p>
+            ) : (
+                <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
+                    <colgroup>
+                        <col className="w-12" />
+                        <col className="w-12" />
+                        <col />
+                    </colgroup>
+                    <tbody>
+                        {file.hunks.map((hunk) => (
+                            <Fragment key={hunk.header}>
+                                <tr className="bg-sky-50 text-stone-500">
+                                    <td colSpan={3} className="truncate px-3 py-1">
+                                        {hunk.header}
+                                    </td>
+                                </tr>
+                                {hunk.lines.map((line, index) => {
+                                    const anchor = primaryAnchor(file.path, line);
+                                    const lineThreads = threads.filter((thread) =>
+                                        anchorsOf(file.path, line).some((candidate) => key(candidate) === key(thread)),
+                                    );
+                                    const isComposing = composing !== null && key(composing) === key(anchor);
+
+                                    return (
+                                        <Fragment key={`${hunk.header}-${index}`}>
+                                            <DiffRow line={line} onCompose={() => onCompose(anchor)} />
+                                            {(lineThreads.length > 0 || isComposing) && (
+                                                <tr>
+                                                    <td
+                                                        colSpan={3}
+                                                        className="border-y border-stone-200 bg-stone-50 px-3 py-2 font-sans"
+                                                    >
+                                                        <div className="flex max-w-[720px] flex-col gap-2">
+                                                            {lineThreads.map((thread) => (
+                                                                <div
+                                                                    key={thread.id}
+                                                                    className="rounded-lg border border-stone-200 bg-white"
+                                                                >
+                                                                    <ThreadCard thread={thread} />
+                                                                </div>
+                                                            ))}
+                                                            {isComposing && (
+                                                                <Composer
+                                                                    anchor={anchor}
+                                                                    lineText={line.text}
+                                                                    head={head}
+                                                                    storeUrl={storeUrl}
+                                                                    onDone={() => onCompose(null)}
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </Fragment>
+                                    );
+                                })}
+                            </Fragment>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </section>
+    );
+}
+
+const rowStyles: Record<DiffLine['kind'], string> = {
+    context: '',
+    added: 'bg-emerald-50',
+    removed: 'bg-red-50',
+};
+
+const markers: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
+
+function DiffRow({ line, onCompose }: { line: DiffLine; onCompose: () => void }) {
+    return (
+        <tr className={`group/line ${rowStyles[line.kind]}`}>
+            <td className="relative px-2 text-right text-stone-400 select-none">
+                <button
+                    type="button"
+                    onClick={onCompose}
+                    title="Add a comment, suggestion or question"
+                    className="absolute top-0.5 -right-2.5 z-10 grid size-4 cursor-pointer place-items-center rounded bg-[#f53003] text-white opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100"
+                >
+                    <PlusIcon className="size-3" />
+                </button>
+                {line.old}
+            </td>
+            <td className="px-2 text-right text-stone-400 select-none">{line.new}</td>
+            <td className="px-3 break-all whitespace-pre-wrap text-stone-900">
+                <span className="text-stone-400 select-none">{markers[line.kind]}</span>
+                {line.text}
+            </td>
+        </tr>
+    );
+}
+
+function ThreadCard({ thread }: { thread: Thread }) {
+    const [editing, setEditing] = useState(false);
+    const form = useForm({ kind: thread.kind, body: thread.body });
+
+    if (editing) {
+        return (
+            <form
+                className="flex flex-col gap-2 p-2.5"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    form.patch(`/review-threads/${thread.id}`, {
+                        preserveScroll: true,
+                        onSuccess: () => setEditing(false),
+                    });
+                }}
+            >
+                <KindPicker value={form.data.kind} onChange={(kind) => form.setData('kind', kind)} />
+                <BodyField
+                    value={form.data.body}
+                    onChange={(body) => form.setData('body', body)}
+                    error={form.errors.body}
+                />
+                <div className="flex gap-2">
+                    <PrimaryButton disabled={form.processing}>Save</PrimaryButton>
+                    <QuietButton
+                        onClick={() => {
+                            form.reset();
+                            setEditing(false);
+                        }}
+                    >
+                        Cancel
+                    </QuietButton>
+                </div>
+            </form>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-1.5 p-2.5">
+            <div className="flex items-center gap-2 text-xs">
+                <span className={`rounded px-1.5 py-px font-medium ${kindStyles[thread.kind]}`}>
+                    {kinds.find((kind) => kind.value === thread.kind)?.label}
+                </span>
+                <span className="text-stone-500">Draft</span>
+                <span className="flex-1" />
+                <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="cursor-pointer text-stone-500 hover:text-stone-900"
+                >
+                    Edit
+                </button>
+                <button
+                    type="button"
+                    onClick={() => router.delete(`/review-threads/${thread.id}`, { preserveScroll: true })}
+                    className="cursor-pointer text-stone-500 hover:text-[#f53003]"
+                >
+                    Delete
+                </button>
+            </div>
+            <p className="text-sm whitespace-pre-wrap text-stone-900">{thread.body}</p>
+        </div>
+    );
+}
+
+function Composer({
+    anchor,
+    lineText,
+    head,
+    storeUrl,
+    onDone,
+}: {
+    anchor: Anchor;
+    lineText: string;
+    head: string;
+    storeUrl: string;
+    onDone: () => void;
+}) {
+    const form = useForm({ ...anchor, commit: head, kind: 'comment' as Kind, body: '' });
+
+    const pickKind = (kind: Kind) => {
+        form.setData((data) => ({
+            ...data,
+            kind,
+            body: kind === 'suggestion' && data.body === '' ? `\`\`\`suggestion\n${lineText}\n\`\`\`` : data.body,
+        }));
+    };
+
+    return (
+        <form
+            className="flex flex-col gap-2 rounded-lg border border-stone-200 bg-white p-2.5"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post(storeUrl, { preserveScroll: true, onSuccess: onDone });
+            }}
+        >
+            <KindPicker value={form.data.kind} onChange={pickKind} />
+            <BodyField
+                value={form.data.body}
+                onChange={(body) => form.setData('body', body)}
+                error={form.errors.body}
+                placeholder={
+                    form.data.kind === 'question'
+                        ? 'What do you want to know about this line?'
+                        : form.data.kind === 'suggestion'
+                          ? 'What should it be instead?'
+                          : 'Say something about this line'
+                }
+            />
+            <div className="flex gap-2">
+                <PrimaryButton disabled={form.processing}>Save draft</PrimaryButton>
+                <QuietButton onClick={onDone}>Cancel</QuietButton>
+            </div>
+        </form>
+    );
+}
+
+function KindPicker({ value, onChange }: { value: Kind; onChange: (kind: Kind) => void }) {
+    return (
+        <div role="radiogroup" className="flex gap-1">
+            {kinds.map((kind) => (
+                <button
+                    key={kind.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === kind.value}
+                    onClick={() => onChange(kind.value)}
+                    className={`cursor-pointer rounded-md px-2 py-0.5 text-xs ${
+                        value === kind.value
+                            ? kindStyles[kind.value] + ' font-medium'
+                            : 'text-stone-500 hover:bg-stone-100'
+                    }`}
+                >
+                    {kind.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function BodyField({
+    value,
+    onChange,
+    error,
+    placeholder,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    placeholder?: string;
+}) {
+    return (
+        <div>
+            <textarea
+                autoFocus
+                rows={3}
+                value={value}
+                placeholder={placeholder}
+                onChange={(event) => onChange(event.target.value)}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                        event.currentTarget.form?.requestSubmit();
+                    }
+                }}
+                className="w-full resize-y rounded-md border border-stone-200 px-2.5 py-1.5 text-sm text-stone-900 focus:outline-2 focus:-outline-offset-1 focus:outline-[#f53003]"
+            />
+            {error && <p className="mt-1 text-xs text-[#f53003]">{error}</p>}
+        </div>
+    );
+}
+
+function PrimaryButton({ disabled, children }: { disabled?: boolean; children: ReactNode }) {
+    return (
+        <button
+            type="submit"
+            disabled={disabled}
+            className="inline-flex h-[26px] cursor-pointer items-center rounded-md bg-stone-900 px-2.5 text-xs text-white hover:bg-stone-700 disabled:opacity-50"
+        >
+            {children}
+        </button>
+    );
+}
+
+function QuietButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="inline-flex h-[26px] cursor-pointer items-center rounded-md border border-stone-200 px-2.5 text-xs text-stone-500 hover:text-stone-900"
+        >
+            {children}
+        </button>
+    );
+}
+
+/** The anchors a line answers to: its old line number for what it removed, its new one for the rest. */
+function anchorsOf(path: string, line: DiffLine): Anchor[] {
+    return [
+        ...(line.old !== null && line.kind === 'removed' ? [{ path, side: 'left' as const, line: line.old }] : []),
+        ...(line.new !== null ? [{ path, side: 'right' as const, line: line.new }] : []),
+    ];
+}
+
+function primaryAnchor(path: string, line: DiffLine): Anchor {
+    return anchorsOf(path, line)[0];
+}
+
+function key({ path, side, line }: Anchor): string {
+    return `${path}:${side}:${line}`;
+}

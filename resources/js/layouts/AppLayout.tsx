@@ -11,7 +11,8 @@ const sections: { href: string; label: string; icon: ComponentType<{ className?:
     { href: '/projects', label: 'Projects', icon: FolderIcon },
 ];
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+/** `wide` gives pages like a pull request's diff the whole window rather than a reading column. */
+export default function AppLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
     const { url } = usePage();
 
     return (
@@ -40,7 +41,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 })}
             </nav>
 
-            <main className="mx-auto w-full max-w-[920px] px-5 pt-6 pb-12">{children}</main>
+            <main className={`mx-auto w-full px-5 pt-6 pb-12 ${wide ? 'max-w-[1400px]' : 'max-w-[920px]'}`}>
+                {children}
+            </main>
         </div>
     );
 }

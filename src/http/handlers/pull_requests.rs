@@ -1,8 +1,10 @@
 use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
 
 use crate::links::mentions;
 use crate::loaded::Loaded;
-use crate::{pull_requests, reviews, solo};
+use crate::models::ReviewThread;
+use crate::{diff, pull_requests, reviews, solo};
 
 pub async fn index() -> Page {
     let (reviews, own, agents) = tokio::join!(reviews::pending(), pull_requests::own(), solo::running_agents());
@@ -25,4 +27,31 @@ pub async fn index() -> Page {
             ownPullRequests => own,
         },
     )
+}
+
+pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) -> laravel::Result<Page> {
+    if !diff::is_name(&owner) || !diff::is_name(&repo) {
+        laravel::abort!(404);
+    }
+
+    let repository = format!("{owner}/{repo}");
+    let (diff, threads) = tokio::join!(diff::of(&repository, number), threads_on(&repository, number));
+
+    Ok(inertia::render(
+        "PullRequests/Show",
+        props! {
+            repository,
+            number,
+            diff => Loaded::from("GitHub", diff),
+            threads => threads?,
+        },
+    ))
+}
+
+async fn threads_on(repository: &str, number: u64) -> laravel::Result<Vec<ReviewThread>> {
+    ReviewThread::query()
+        .filter(ReviewThread::repository.eq(repository) & ReviewThread::number.eq(number))
+        .order_by(ReviewThread::id)
+        .get()
+        .await
 }

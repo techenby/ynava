@@ -1,6 +1,6 @@
 import { Avatar, Heading, Text } from '@fluxui-dev/react';
 import { ExclamationCircleIcon, SparklesIcon } from '@fluxui-dev/react/icons';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import List from '../../components/List';
@@ -185,7 +185,11 @@ function GroupedList({ rows, now, empty, error }: { rows: Row[]; now: number; em
 function PullRequestRow({ pull, now }: { pull: Row; now: number }) {
     return (
         <li className="flex items-center gap-2.5 px-3 py-[9px] text-[13px] hover:bg-stone-100">
-            <a href={pull.url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Link
+                href={`/pull-requests/${pull.repository}/${pull.number}`}
+                prefetch="hover"
+                className="flex min-w-0 flex-1 items-center gap-2.5"
+            >
                 {pull.isDraft ? <DraftPullRequestIcon /> : <PullRequestIcon />}
                 {pull.author && (
                     <Avatar size="xs" circle src={`https://github.com/${pull.author}.png?size=40`} name={pull.author} />
@@ -198,7 +202,7 @@ function PullRequestRow({ pull, now }: { pull: Row; now: number }) {
                         {pull.agent}
                     </span>
                 )}
-            </a>
+            </Link>
             {pull.isDraft && <span className="text-xs text-stone-500">Draft</span>}
             <Statuses statuses={pull.statuses} />
             {pull.action && (
