@@ -64,7 +64,7 @@ cargo run -- migrate
 npm run desktop
 ```
 
-This starts the server, queue worker and Vite, and opens ynava in a desktop window. Use `npm run dev` to run it in the browser at http://localhost:8000 instead.
+This starts the server, queue worker and Vite, and opens ynava in a desktop window. Its Dock icon carries a yellow DEV banner, so you can tell it from the installed app. Use `npm run dev` to run it in the browser at http://localhost:8000 instead.
 
 ### Installing the app
 
