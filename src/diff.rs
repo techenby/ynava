@@ -34,6 +34,8 @@ pub struct PullRequest {
 pub struct File {
     pub path: String,
     pub previous_path: Option<String>,
+    /// GitHub's hash of the file's new contents, which tells whether it has changed since the user viewed it.
+    pub sha: Option<String>,
     /// What happened to it, as GitHub words it: added, removed, modified or renamed.
     pub status: String,
     pub additions: u64,
@@ -217,6 +219,7 @@ struct ComparedFile {
 #[derive(Deserialize)]
 struct GitHubFile {
     filename: String,
+    sha: Option<String>,
     previous_filename: Option<String>,
     status: String,
     additions: u64,
@@ -230,6 +233,7 @@ impl GitHubFile {
             hunks: self.patch.as_deref().map(hunks).unwrap_or_default(),
             path: self.filename,
             previous_path: self.previous_filename,
+            sha: self.sha,
             status: self.status,
             additions: self.additions,
             deletions: self.deletions,

@@ -1,4 +1,4 @@
-use app::models::{ReviewReply, ReviewThread};
+use app::models::{ReviewReply, ReviewThread, ViewedFile};
 use laravel::model::create;
 use laravel::process::{self, Invocation};
 use laravel::testing::prelude::*;
@@ -207,6 +207,10 @@ async fn a_pull_request_shows_its_changes_line_by_line_with_its_threads(app: App
     create!(ReviewThread::factory() { repository: "techenby/ynava", number: 13_u64 })
         .await
         .unwrap();
+    create!(ViewedFile::factory() { number: 12_u64 }).await.unwrap();
+    create!(ViewedFile::factory() { number: 13_u64, path: "README.md" })
+        .await
+        .unwrap();
 
     let _processes = process::fake()
         .with(
@@ -233,6 +237,7 @@ async fn a_pull_request_shows_its_changes_line_by_line_with_its_threads(app: App
                 json!([
                     [{
                         "filename": "src/app.rs",
+                        "sha": "blob1",
                         "status": "modified",
                         "additions": 2,
                         "deletions": 1,
@@ -268,8 +273,11 @@ async fn a_pull_request_shows_its_changes_line_by_line_with_its_threads(app: App
             json!({ "kind": "added", "old": null, "new": 12, "text": "    app.migrate();" }),
         )
         .has_count("diff.files.1.hunks", 0)
+        .equals("diff.files.0.sha", "blob1")
         .has_count("threads", 1)
-        .equals("threads.0.body", "Why here?");
+        .equals("threads.0.body", "Why here?")
+        .has_count("viewedFiles", 1)
+        .equals("viewedFiles.0.path", "src/app.rs");
 }
 
 #[laravel::test]

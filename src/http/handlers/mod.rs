@@ -8,3 +8,4 @@ pub mod sent_threads;
 pub mod task_agents;
 pub mod tasks;
 pub mod thread_resolutions;
+pub mod viewed_files;

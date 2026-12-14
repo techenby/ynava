@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::links::mentions;
 use crate::loaded::Loaded;
-use crate::models::ReviewThread;
+use crate::models::{ReviewThread, ViewedFile};
 use crate::{agent_reviews, diff, pull_requests, reviews, solo};
 
 pub async fn index() -> Page {
@@ -35,8 +35,15 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
     }
 
     let repository = format!("{owner}/{repo}");
-    let (diff, threads) = tokio::join!(diff::of(&repository, number), threads_on(&repository, number));
+    let (diff, threads, viewed_files) = tokio::join!(
+        diff::of(&repository, number),
+        threads_on(&repository, number),
+        ViewedFile::query()
+            .filter(ViewedFile::repository.eq(&repository) & ViewedFile::number.eq(number))
+            .get()
+    );
     let threads = threads?;
+    let viewed_files = viewed_files?;
     let head = diff.as_ref().ok().map(|diff| diff.pull_request.head.clone());
     let written_at: Vec<(u64, String, String)> = threads
         .iter()
@@ -51,6 +58,7 @@ pub async fn show(Params((owner, repo, number)): Params<(String, String, u64)>) 
             number,
             diff => Loaded::from("GitHub", diff),
             threads,
+            viewedFiles => viewed_files,
             reviewer => inertia::defer(async move || {
                 Ok::<_, laravel::Error>(Loaded::from("Solo", agent_reviews::reviewer(&reviewing, number).await))
             }),

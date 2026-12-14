@@ -1,10 +1,17 @@
 import { Dropdown, Heading, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, ChevronDownIcon, PlusIcon } from '@fluxui-dev/react/icons';
+import {
+    ArrowLeftIcon,
+    ArrowTopRightOnSquareIcon,
+    ChevronDownIcon,
+    ChevronRightIcon,
+    PlusIcon,
+} from '@fluxui-dev/react/icons';
 import { Deferred, Head, Link, router, useForm, usePoll } from '@inertiajs/react';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 
 import { DraftPullRequestIcon, PullRequestIcon, repositoryName } from '../../components/pull-requests';
 import AppLayout from '../../layouts/AppLayout';
+import { type ThemedToken, highlight, languageOf } from '../../lib/highlight';
 import { type Loaded, errorOf, readyOr } from '../../lib/loaded';
 import { timeAgo, useNow } from '../../lib/time';
 
@@ -38,6 +45,7 @@ interface Hunk {
 interface ChangedFile {
     path: string;
     previousPath: string | null;
+    sha: string | null;
     status: string;
     additions: number;
     deletions: number;
@@ -77,6 +85,13 @@ interface Props {
     threads: Thread[];
     reviewer?: Loaded<Reviewer>;
     outdated?: number[];
+    viewedFiles: ViewedFile[];
+}
+
+interface ViewedFile {
+    id: number;
+    path: string;
+    sha: string;
 }
 
 interface Reply {
@@ -112,7 +127,15 @@ const kindStyles: Record<Kind, string> = {
     question: 'bg-violet-50 text-violet-700',
 };
 
-export default function Show({ repository, number, diff, threads: stored, reviewer, outdated = [] }: Props) {
+export default function Show({
+    repository,
+    number,
+    diff,
+    threads: stored,
+    reviewer,
+    outdated = [],
+    viewedFiles,
+}: Props) {
     const threads = stored.map((thread) => ({ ...thread, isOutdated: outdated.includes(thread.id) }));
     const waiting = threads.some((thread) => thread.status === 'sent');
 
@@ -191,10 +214,16 @@ export default function Show({ repository, number, diff, threads: stored, review
 
             {loaded && (
                 <div className="mt-6 flex flex-col gap-4">
+                    <p className="-mb-1.5 text-xs text-stone-500">
+                        {viewedCount(loaded.files, viewedFiles)} of {loaded.files.length}{' '}
+                        {loaded.files.length === 1 ? 'file' : 'files'} viewed
+                    </p>
                     {loaded.files.map((file) => (
                         <FileDiff
-                            key={file.path}
+                            key={`${file.path}:${file.sha}`}
                             file={file}
+                            viewed={viewedFiles.find((viewed) => viewed.path === file.path) ?? null}
+                            viewedUrl={`/pull-requests/${repository}/${number}/viewed-files`}
                             threads={threads.filter((thread) => thread.path === file.path)}
                             composing={composing}
                             onCompose={setComposing}
@@ -243,6 +272,8 @@ function Header({ pull }: { pull: PullRequest }) {
 
 function FileDiff({
     file,
+    viewed,
+    viewedUrl,
     threads,
     composing,
     onCompose,
@@ -250,25 +281,72 @@ function FileDiff({
     head,
 }: {
     file: ChangedFile;
+    viewed: ViewedFile | null;
+    viewedUrl: string;
     threads: Thread[];
     composing: Anchor | null;
     onCompose: (anchor: Anchor | null) => void;
     storeUrl: string;
     head: string;
 }) {
+    const isViewed = viewed !== null && viewed.sha === file.sha;
+    const [collapsed, setCollapsed] = useState(isViewed);
+    const tokens = useHighlightedLines(file, !collapsed);
+
+    const toggleViewed = () => {
+        if (isViewed) {
+            router.delete(`/viewed-files/${viewed.id}`, { preserveScroll: true });
+            setCollapsed(false);
+        } else {
+            router.post(viewedUrl, { path: file.path, sha: file.sha }, { preserveScroll: true });
+            setCollapsed(true);
+        }
+    };
+
     return (
         <section className="overflow-hidden rounded-[10px] border border-stone-200 bg-white">
-            <header className="flex items-center gap-2 border-b border-stone-200 bg-stone-50 px-3 py-2 text-xs">
-                <span className="min-w-0 flex-1 truncate font-mono text-stone-900">
-                    {file.previousPath && <span className="text-stone-500">{file.previousPath} → </span>}
-                    {file.path}
-                </span>
+            <header
+                className={`flex items-center gap-2 bg-stone-50 px-3 py-2 text-xs ${collapsed ? '' : 'border-b border-stone-200'}`}
+            >
+                <button
+                    type="button"
+                    onClick={() => setCollapsed(!collapsed)}
+                    aria-expanded={!collapsed}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+                >
+                    {collapsed ? (
+                        <ChevronRightIcon className="size-3.5 flex-none text-stone-500" />
+                    ) : (
+                        <ChevronDownIcon className="size-3.5 flex-none text-stone-500" />
+                    )}
+                    <span className="min-w-0 truncate font-mono text-stone-900">
+                        {file.previousPath && <span className="text-stone-500">{file.previousPath} → </span>}
+                        {file.path}
+                    </span>
+                </button>
+                {collapsed && threads.length > 0 && (
+                    <span className="text-stone-500">
+                        {threads.length} {threads.length === 1 ? 'thread' : 'threads'}
+                    </span>
+                )}
+                {viewed !== null && !isViewed && <span className="text-amber-700">Changed since viewed</span>}
                 <span className="text-stone-500">{file.status}</span>
                 <span className="text-emerald-700">+{file.additions}</span>
                 <span className="text-[#f53003]">−{file.deletions}</span>
+                {file.sha !== null && (
+                    <label className="ml-1 flex cursor-pointer items-center gap-1.5 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-stone-500 hover:text-stone-900 has-checked:border-stone-300 has-checked:text-stone-900">
+                        <input
+                            type="checkbox"
+                            checked={isViewed}
+                            onChange={toggleViewed}
+                            className="accent-stone-900"
+                        />
+                        Viewed
+                    </label>
+                )}
             </header>
 
-            {file.hunks.length === 0 ? (
+            {collapsed ? null : file.hunks.length === 0 ? (
                 <p className="px-3 py-2.5 text-sm text-stone-500">GitHub doesn't show a diff for this file.</p>
             ) : (
                 <table className="w-full table-fixed border-collapse font-mono text-xs leading-5">
@@ -278,7 +356,7 @@ function FileDiff({
                         <col />
                     </colgroup>
                     <tbody>
-                        {file.hunks.map((hunk) => (
+                        {file.hunks.map((hunk, hunkIndex) => (
                             <Fragment key={hunk.header}>
                                 <tr className="bg-sky-50 text-stone-500">
                                     <td colSpan={3} className="truncate px-3 py-1">
@@ -294,7 +372,11 @@ function FileDiff({
 
                                     return (
                                         <Fragment key={`${hunk.header}-${index}`}>
-                                            <DiffRow line={line} onCompose={() => onCompose(anchor)} />
+                                            <DiffRow
+                                                line={line}
+                                                tokens={tokens?.get(`${hunkIndex}:${index}`)}
+                                                onCompose={() => onCompose(anchor)}
+                                            />
                                             {(lineThreads.length > 0 || isComposing) && (
                                                 <tr>
                                                     <td
@@ -343,7 +425,7 @@ const rowStyles: Record<DiffLine['kind'], string> = {
 
 const markers: Record<DiffLine['kind'], string> = { context: ' ', added: '+', removed: '−' };
 
-function DiffRow({ line, onCompose }: { line: DiffLine; onCompose: () => void }) {
+function DiffRow({ line, tokens, onCompose }: { line: DiffLine; tokens?: ThemedToken[]; onCompose: () => void }) {
     return (
         <tr className={`group/line ${rowStyles[line.kind]}`}>
             <td className="relative px-2 text-right text-stone-400 select-none">
@@ -360,7 +442,13 @@ function DiffRow({ line, onCompose }: { line: DiffLine; onCompose: () => void })
             <td className="px-2 text-right text-stone-400 select-none">{line.new}</td>
             <td className="px-3 break-all whitespace-pre-wrap text-stone-900">
                 <span className="text-stone-400 select-none">{markers[line.kind]}</span>
-                {line.text}
+                {tokens
+                    ? tokens.map((token, index) => (
+                          <span key={index} style={{ color: token.color }}>
+                              {token.content}
+                          </span>
+                      ))
+                    : line.text}
             </td>
         </tr>
     );
@@ -766,4 +854,61 @@ function SendButton({
             </Dropdown.Menu>
         </Dropdown>
     );
+}
+
+function viewedCount(files: ChangedFile[], viewedFiles: ViewedFile[]): number {
+    return files.filter((file) => viewedFiles.some((viewed) => viewed.path === file.path && viewed.sha === file.sha))
+        .length;
+}
+
+/**
+ * Each line's highlighted tokens, keyed by hunk and line, once its file is open and its language has loaded. The old
+ * and new sides are each highlighted as one stretch of code, and unchanged lines take the new side's tokens.
+ */
+function useHighlightedLines(file: ChangedFile, enabled: boolean): Map<string, ThemedToken[]> | null {
+    const [tokens, setTokens] = useState<Map<string, ThemedToken[]> | null>(null);
+    const language = languageOf(file.path);
+
+    useEffect(() => {
+        if (!enabled || language === null || tokens !== null) {
+            return;
+        }
+
+        let cancelled = false;
+        const sides = (['old', 'new'] as const).map((side) =>
+            file.hunks.flatMap((hunk, hunkIndex) =>
+                hunk.lines
+                    .map((line, index) => ({ line, key: `${hunkIndex}:${index}` }))
+                    .filter(({ line }) => (side === 'old' ? line.kind !== 'added' : line.kind !== 'removed')),
+            ),
+        );
+
+        Promise.all(
+            sides.map((lines) =>
+                highlight(
+                    lines.map(({ line }) => line.text),
+                    language,
+                ),
+            ),
+        )
+            .then(([oldTokens, newTokens]) => {
+                if (cancelled) {
+                    return;
+                }
+
+                const byLine = new Map<string, ThemedToken[]>();
+                sides[0].forEach(({ key }, index) => byLine.set(key, oldTokens[index]));
+                sides[1].forEach(({ key }, index) => byLine.set(key, newTokens[index]));
+                setTokens(byLine);
+            })
+            .catch(() => {
+                // An unhighlighted diff is still a diff...
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, language, file, tokens]);
+
+    return tokens;
 }

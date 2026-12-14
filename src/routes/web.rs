@@ -1,7 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    home, project_agents, projects, pull_requests, review_threads, sent_threads, task_agents, tasks, thread_resolutions,
+    home, project_agents, projects, pull_requests, review_threads, sent_threads, task_agents, tasks,
+    thread_resolutions, viewed_files,
 };
 
 pub fn routes(route: &mut Router) {
@@ -13,6 +14,11 @@ pub fn routes(route: &mut Router) {
         "/pull-requests/{owner}/{repo}/{number}/sent-threads",
         sent_threads::store,
     );
+    route.post(
+        "/pull-requests/{owner}/{repo}/{number}/viewed-files",
+        viewed_files::store,
+    );
+    route.delete("/viewed-files/{viewed_file}", viewed_files::destroy);
     route.patch("/review-threads/{review_thread}", review_threads::update);
     route.delete("/review-threads/{review_thread}", review_threads::destroy);
     route.post("/review-threads/{review_thread}/resolution", thread_resolutions::store);
