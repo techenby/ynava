@@ -108,6 +108,7 @@ interface Reply {
 interface Reviewer {
     project: string | null;
     agent: string | null;
+    agentIsRunning: boolean;
     agentTools: { id: number; name: string }[];
 }
 
@@ -934,9 +935,18 @@ function ReviewerSummary({ reviewer }: { reviewer?: Loaded<Reviewer> }) {
         return <span className="text-[#f53003]">{error}</span>;
     }
 
-    const { project, agent } = reviewer as Reviewer;
+    const { project, agent, agentIsRunning } = reviewer as Reviewer;
     if (project === null) {
         return <>No Solo project has this repo as its folder.</>;
+    }
+
+    if (agent !== null && !agentIsRunning) {
+        return (
+            <>
+                <span className="font-mono text-stone-900">{agent}</span> is stopped in {project}. Sending starts it
+                again.
+            </>
+        );
     }
 
     return agent !== null ? (
@@ -968,7 +978,7 @@ function SendButton({
     if (ready.agent !== null) {
         return (
             <button type="button" disabled={processing} onClick={() => onSend(null)} className={buttonClass}>
-                Send to agent
+                {ready.agentIsRunning ? 'Send to agent' : 'Start agent and send'}
             </button>
         );
     }

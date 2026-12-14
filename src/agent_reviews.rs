@@ -9,41 +9,54 @@ use crate::links::mentions;
 use crate::models::{Author, Kind, ReviewThread, Side, Status};
 use crate::projects;
 use crate::pull_requests::PERSONAL_OWNER;
-use crate::solo::{self, AgentTool, Process, Project};
+use crate::solo::{self, AgentTool, Process};
 
-/// Who a pull request's drafts would go to: the agent already working on it in the repo's Solo project, or a new one.
+/// Who a pull request's drafts would go to: the agent in the repo's Solo project whose name points at it, started
+/// again if it has stopped, or a new one.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reviewer {
     /// The Solo project whose folder is the repo, when there is one.
     pub project: Option<String>,
-    /// The running agent whose name points at the pull request, such as "A: #12".
+    /// The agent whose name points at the pull request, such as "A: AC-30/#351".
     pub agent: Option<String>,
-    /// The agents that could be started when none is running.
+    /// Whether that agent is running now; a stopped one is started again when drafts are sent.
+    pub agent_is_running: bool,
+    /// The agents that could be started when none has the pull request.
     pub agent_tools: Vec<AgentTool>,
 }
 
 pub async fn reviewer(repository: &str, number: u64) -> laravel::Result<Reviewer> {
     let (project, agent_tools) = tokio::try_join!(projects::for_repository(repository), solo::agent_tools())?;
+    let agent = match &project {
+        Some(project) => agent_for(project.id, number).await?,
+        None => None,
+    };
 
     Ok(Reviewer {
-        agent: project
-            .as_ref()
-            .and_then(|project| running_agent(project, number))
-            .map(|agent| agent.name.clone()),
         project: project.map(|project| project.name),
+        agent_is_running: agent.as_ref().is_some_and(is_running),
+        agent: agent.map(|agent| agent.name),
         agent_tools,
     })
 }
 
-/// The agent running in the project whose name points at the pull request, as in "A: T-128/#307".
-pub fn running_agent(project: &Project, number: u64) -> Option<&Process> {
+/// The agent in the project whose name points at the pull request, as in "A: T-128/#307": a running one if there is
+/// one, otherwise the most recently started of the stopped ones.
+pub async fn agent_for(project_id: u64, number: u64) -> laravel::Result<Option<Process>> {
     let number = format!("#{number}");
+    let mut agents: Vec<Process> = solo::processes_in(project_id)
+        .await?
+        .into_iter()
+        .filter(|process| process.kind == "agent" && mentions(&process.name, &number))
+        .collect();
+    agents.sort_by_key(|agent| (is_running(agent), agent.id));
 
-    project
-        .processes
-        .iter()
-        .find(|process| process.kind == "agent" && mentions(&process.name, &number))
+    Ok(agents.pop())
+}
+
+pub fn is_running(agent: &Process) -> bool {
+    agent.status == "running"
 }
 
 /// What a new agent started on a pull request's review is called in Solo.

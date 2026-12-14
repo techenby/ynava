@@ -19,6 +19,11 @@ const tones: Record<Status['tone'], string> = {
     ready: 'font-semibold text-stone-900',
 };
 
+/** One status on its own, in a row's status column. */
+export function Signal({ status }: { status: Status }) {
+    return <span className={`text-xs whitespace-nowrap ${tones[status.tone]}`}>{status.label}</span>;
+}
+
 export function Statuses({ statuses }: { statuses: Status[] }) {
     return (
         <span className="text-xs whitespace-nowrap">

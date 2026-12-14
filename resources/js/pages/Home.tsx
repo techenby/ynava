@@ -1,11 +1,12 @@
 import { Avatar, Heading, Text } from '@fluxui-dev/react';
-import { ArrowPathIcon, ExclamationCircleIcon, TicketIcon, ViewColumnsIcon } from '@fluxui-dev/react/icons';
+import { ArrowPathIcon, ExclamationCircleIcon, TicketIcon } from '@fluxui-dev/react/icons';
 import { Head, router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import List from '../components/List';
-import { PullRequestIcon, type Status, repositoryName, withoutKey } from '../components/pull-requests';
-import type { Links } from '../components/TaskRow';
+import { PullRequestIcon, Signal, type Status } from '../components/pull-requests';
+import { Reference, RowTitle, outlineButton, row, rowIcon } from '../components/rows';
+import TaskRow, { type Links } from '../components/TaskRow';
 import AppLayout from '../layouts/AppLayout';
 import { timeAgo, useNow } from '../lib/time';
 
@@ -34,13 +35,10 @@ interface Props {
     loadedAt: string;
 }
 
-/** Title and reference on the left; a signal and an action in fixed columns on the right, so they scan down. */
-const row = 'grid grid-cols-[14px_minmax(0,1fr)_124px_104px] items-center gap-x-2.5 px-3 text-[13px]';
-const button =
-    'inline-flex h-[26px] items-center gap-1.5 justify-self-end rounded-md border border-stone-200 bg-white px-[9px] text-xs whitespace-nowrap text-stone-500 hover:text-stone-900';
-const icon = 'size-3.5 text-stone-500';
-
 export default function Home({ attention, underway, notices, loadedAt }: Props) {
+    // Rows without a face keep its place, so every title in the list starts in line.
+    const hasAuthors = attention.some((item) => item.author);
+
     return (
         <>
             <Head title="Home" />
@@ -52,7 +50,7 @@ export default function Home({ attention, underway, notices, loadedAt }: Props) 
                     </Heading>
                     <p className="mt-1 text-xs text-stone-500">Updated {timeAgo(loadedAt, useNow())}</p>
                 </div>
-                <button type="button" className={`${button} mt-1`} onClick={() => router.reload()}>
+                <button type="button" className={`${outlineButton} mt-1`} onClick={() => router.reload()}>
                     <ArrowPathIcon className="size-3.5" />
                     Refresh
                 </button>
@@ -73,25 +71,27 @@ export default function Home({ attention, underway, notices, loadedAt }: Props) 
                 {attention.map((item) => (
                     <li key={item.url + item.signal.label} className={`${row} min-h-11`}>
                         {item.kind === 'pull_request' ? (
-                            <PullRequestIcon className={icon} />
+                            <PullRequestIcon className={rowIcon} />
                         ) : (
-                            <TicketIcon className={icon} />
+                            <TicketIcon className={rowIcon} />
                         )}
                         <div className="flex min-w-0 items-center gap-2">
-                            {item.author && (
+                            {item.author ? (
                                 <Avatar
                                     size="xs"
                                     circle
                                     src={`https://github.com/${item.author}.png?size=40`}
                                     name={item.author}
                                 />
+                            ) : (
+                                hasAuthors && <span aria-hidden="true" className="size-6 flex-none" />
                             )}
-                            <Title href={item.url}>{item.title}</Title>
+                            <RowTitle href={item.url}>{item.title}</RowTitle>
                             <Reference>{item.label}</Reference>
                         </div>
                         <Signal status={item.signal} />
                         {item.action ? (
-                            <a href={item.action.href} target="_blank" rel="noreferrer" className={button}>
+                            <a href={item.action.href} target="_blank" rel="noreferrer" className={outlineButton}>
                                 {item.action.label}
                             </a>
                         ) : (
@@ -107,7 +107,15 @@ export default function Home({ attention, underway, notices, loadedAt }: Props) 
             </h2>
             <List empty="Nothing in progress.">
                 {underway.map((task) => (
-                    <UnderwayRow key={task.url} task={task} />
+                    <TaskRow
+                        key={task.url}
+                        label={task.key}
+                        url={task.url}
+                        title={task.title}
+                        status={task.status}
+                        source={task.source}
+                        links={task}
+                    />
                 ))}
             </List>
         </>
@@ -115,93 +123,3 @@ export default function Home({ attention, underway, notices, loadedAt }: Props) 
 }
 
 Home.layout = (page: ReactNode) => <AppLayout>{page}</AppLayout>;
-
-function UnderwayRow({ task }: { task: Underway }) {
-    const agent = task.agents[0];
-
-    return (
-        <li>
-            <div className={`${row} min-h-11`}>
-                {task.source === 'jira' ? <TicketIcon className={icon} /> : <ViewColumnsIcon className={icon} />}
-                <div className="flex min-w-0 items-center gap-2">
-                    <Title href={task.url}>{task.title}</Title>
-                    <Reference>{task.key}</Reference>
-                </div>
-                {agent ? (
-                    <span
-                        title={task.agents.map((running) => `${running.name} · ${running.project}`).join('\n')}
-                        className="inline-flex h-5 items-center gap-1.5 justify-self-start rounded-full bg-stone-100 px-2 text-xs whitespace-nowrap text-stone-500"
-                    >
-                        <span className="size-1.5 rounded-full bg-stone-900" />
-                        Agent running
-                    </span>
-                ) : (
-                    <span />
-                )}
-                <span className="inline-flex h-5 items-center justify-self-end rounded-full bg-stone-100 px-2 text-xs whitespace-nowrap text-stone-500">
-                    {task.status}
-                </span>
-            </div>
-
-            {task.pullRequests.map((pull) => {
-                const signal = pull.statuses.find((status) => status.tone !== 'neutral');
-                const details = pull.statuses
-                    .filter((status) => status.tone === 'neutral')
-                    .map((status) => status.label);
-
-                return (
-                    <div key={pull.url} className={`${row} -mt-1.5 min-h-9 pb-1.5 pl-9`}>
-                        <PullRequestIcon className={icon} />
-                        <div className="flex min-w-0 items-center gap-2">
-                            <Title href={pull.url} small>
-                                {withoutKey(pull.title, task.key)}
-                            </Title>
-                            <Reference>
-                                {[`${repositoryName(pull.repository)} #${pull.number}`, ...details].join(' · ')}
-                            </Reference>
-                        </div>
-                        {signal ? <Signal status={signal} /> : <span />}
-                        {signal?.tone === 'ready' ? (
-                            <a href={pull.url} target="_blank" rel="noreferrer" className={button}>
-                                Merge
-                            </a>
-                        ) : signal?.label.includes('Checks failing') ? (
-                            <a href={`${pull.url}/checks`} target="_blank" rel="noreferrer" className={button}>
-                                View checks
-                            </a>
-                        ) : (
-                            <span />
-                        )}
-                    </div>
-                );
-            })}
-        </li>
-    );
-}
-
-function Title({ href, small = false, children }: { href: string; small?: boolean; children: ReactNode }) {
-    return (
-        <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className={`min-w-0 truncate text-stone-900 ${small ? 'text-[13px]' : 'text-sm'}`}
-        >
-            {children}
-        </a>
-    );
-}
-
-function Reference({ children }: { children: ReactNode }) {
-    return <span className="flex-none text-xs whitespace-nowrap text-stone-500">{children}</span>;
-}
-
-function Signal({ status }: { status: Status }) {
-    return (
-        <span
-            className={`text-xs font-semibold whitespace-nowrap ${status.tone === 'problem' ? 'text-[#f53003]' : 'text-stone-900'}`}
-        >
-            {status.label}
-        </span>
-    );
-}

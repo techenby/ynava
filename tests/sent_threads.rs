@@ -30,7 +30,7 @@ async fn drafts_go_to_the_agent_already_working_on_the_pull_request(app: Applica
     let elsewhere = create!(ReviewThread::factory() { number: 13_u64 }).await.unwrap();
     let processes = solo(
         pull_request("techenby", "techenby/ynava"),
-        &[(257, "A: #12"), (258, "A: #120")],
+        &[(257, "A: #12", "running"), (258, "A: #120", "running")],
     );
 
     app.post("/pull-requests/techenby/ynava/12/sent-threads")
@@ -137,7 +137,10 @@ async fn sent_threads_arent_sent_again(app: Application) {
     create!(ReviewThread::factory() { number: 12_u64, status: Status::Sent, sent_to: "A: #12" })
         .await
         .unwrap();
-    let processes = solo(pull_request("techenby", "techenby/ynava"), &[(257, "A: #12")]);
+    let processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[(257, "A: #12", "running")],
+    );
 
     app.post("/pull-requests/techenby/ynava/12/sent-threads")
         .from("/pull-requests/techenby/ynava/12")
@@ -149,7 +152,10 @@ async fn sent_threads_arent_sent_again(app: Application) {
 
 #[laravel::test]
 async fn the_page_says_which_agent_drafts_would_go_to(app: Application) {
-    let _processes = solo(pull_request("techenby", "techenby/ynava"), &[(257, "A: #12")]);
+    let _processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[(257, "A: #12", "running")],
+    );
 
     app.get("/pull-requests/techenby/ynava/12")
         .await
@@ -159,6 +165,7 @@ async fn the_page_says_which_agent_drafts_would_go_to(app: Application) {
         .await
         .equals("reviewer.project", "ynava")
         .equals("reviewer.agent", "A: #12")
+        .equals("reviewer.agentIsRunning", true)
         .equals("reviewer.agentTools.0.name", "Claude");
 }
 
@@ -195,7 +202,10 @@ async fn follow_ups_go_with_the_conversation_so_far(app: Application) {
     })
     .await
     .unwrap();
-    let processes = solo(pull_request("techenby", "techenby/ynava"), &[(257, "A: #12")]);
+    let processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[(257, "A: #12", "running")],
+    );
 
     app.post("/pull-requests/techenby/ynava/12/sent-threads")
         .from("/pull-requests/techenby/ynava/12")
@@ -225,12 +235,79 @@ async fn follow_ups_go_with_the_conversation_so_far(app: Application) {
         .await;
 }
 
-/// Fakes `gh` answering for the pull request, and Solo with the ynava project whose folder is the repo, running these
-/// agents.
-fn solo(pull_request: Value, agents: &[(u64, &str)]) -> ProcessFake {
+#[laravel::test]
+async fn drafts_wake_the_pull_requests_stopped_agent_rather_than_starting_another(app: Application) {
+    let thread = create!(ReviewThread::factory() { number: 12_u64 }).await.unwrap();
+    let processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[
+            (250, "A: AC-30/#12", "stopped"),
+            (258, "A: AC-30/AC-190/#12", "stopped"),
+            (260, "A: #120", "running"),
+        ],
+    );
+
+    app.post("/pull-requests/techenby/ynava/12/sent-threads")
+        .from("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_redirect_back_without_errors();
+
+    processes
+        .assert_not_ran("solo processes spawn *")
+        .assert_not_ran("solo processes start 250 --json")
+        .assert_ran("solo processes start 258 --json")
+        .assert_ran_where(|process| {
+            arguments(process).get(..3) == Some(&["processes", "input", "258"].map(String::from)[..])
+        });
+    app.assert_database_has(
+        "review_threads",
+        json!({ "id": thread.id, "status": "sent", "sent_to": "A: AC-30/AC-190/#12" }),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn a_running_agent_is_picked_over_a_stopped_one(app: Application) {
+    create!(ReviewThread::factory() { number: 12_u64 }).await.unwrap();
+    let processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[(250, "A: #12", "running"), (258, "A: AC-30/#12", "stopped")],
+    );
+
+    app.post("/pull-requests/techenby/ynava/12/sent-threads")
+        .from("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_redirect_back_without_errors();
+
+    processes
+        .assert_not_ran("solo processes start *")
+        .assert_ran_where(|process| {
+            arguments(process).get(..3) == Some(&["processes", "input", "250"].map(String::from)[..])
+        });
+}
+
+#[laravel::test]
+async fn the_page_says_when_the_agent_would_be_started_again(app: Application) {
+    let _processes = solo(
+        pull_request("techenby", "techenby/ynava"),
+        &[(258, "A: AC-30/#12", "stopped")],
+    );
+
+    app.get("/pull-requests/techenby/ynava/12")
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .equals("reviewer.agent", "A: AC-30/#12")
+        .equals("reviewer.agentIsRunning", false);
+}
+
+/// Fakes `gh` answering for the pull request, and Solo with the ynava project whose folder is the repo, with these
+/// agents in it, each running or stopped.
+fn solo(pull_request: Value, agents: &[(u64, &str, &str)]) -> ProcessFake {
     let processes: Vec<Value> = agents
         .iter()
-        .map(|(id, name)| json!({ "id": id, "name": name, "kind": "agent", "status": "running", "projectId": 47 }))
+        .map(|(id, name, status)| json!({ "id": id, "name": name, "kind": "agent", "status": status, "projectId": 47 }))
         .collect();
     let repository = pull_request["url"]
         .as_str()
@@ -253,6 +330,8 @@ fn solo(pull_request: Value, agents: &[(u64, &str)]) -> ProcessFake {
             response(json!({ "agentTools": [{ "id": 3, "name": "Claude", "command": "claude", "enabled": true }] })),
         )
         .with("solo processes input *", response(json!({})))
+        .with("solo processes start *", response(json!({})))
+        .with("solo processes output *", response(json!({ "text": "❯" })))
         .with("solo processes spawn *", response(json!({})))
         .with("git -C /Users/techenby/Sites/ynava *", format!("{repository}.git\n"))
         .prevent_stray_processes()

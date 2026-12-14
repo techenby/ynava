@@ -45,10 +45,13 @@ pub async fn store(
     };
 
     let prompt = agent_reviews::prompt(&pull, &threads)?;
-    let agent = match agent_reviews::running_agent(&project, number) {
+    let agent = match agent_reviews::agent_for(project.id, number).await? {
         Some(agent) => {
+            if !agent_reviews::is_running(&agent) {
+                solo::start_and_settle(agent.id).await?;
+            }
             solo::send_input(agent.id, &prompt).await?;
-            agent.name.clone()
+            agent.name
         }
         None => {
             let Some(agent_tool_id) = input.agent_tool_id else {

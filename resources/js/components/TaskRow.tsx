@@ -1,4 +1,7 @@
-import { type PullRequest, PullRequestIcon, Statuses, repositoryName, withoutKey } from './pull-requests';
+import { TicketIcon, ViewColumnsIcon } from '@fluxui-dev/react/icons';
+
+import { type PullRequest, PullRequestIcon, Signal, repositoryName, withoutKey } from './pull-requests';
+import { Reference, RowTitle, outlineButton, row, rowIcon } from './rows';
 import StartAgentMenu, { type AgentTool } from './StartAgentMenu';
 
 export interface Agent {
@@ -26,7 +29,7 @@ interface Props {
 }
 
 /**
- * A task's row: its key and title, a marker while an agent works on it, its status when that's news, and the pull
+ * A task's row: its title and key, a marker while an agent works on it, its status when that's news, and the pull
  * requests that name it under it. Start agent takes the status's place while the row is hovered.
  */
 export default function TaskRow({
@@ -41,45 +44,44 @@ export default function TaskRow({
 }: Props) {
     // One agent per task: while one is running, there's nothing to start.
     const canStartAgent = Boolean(links.agentProject && source && agentTools.length > 0 && links.agents.length === 0);
+    const hidesOnHover = canStartAgent ? 'group-hover/row:invisible' : '';
 
     return (
-        <li className="group/row text-[13px]">
-            <div className="relative flex min-h-[39px] items-center gap-2.5 px-3 py-[9px]">
-                <a
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-16 flex-none font-semibold whitespace-nowrap"
-                >
-                    {label}
-                </a>
-                <span className="min-w-0 truncate text-sm">{title}</span>
-                <span className="flex-1" />
-                {links.agents.length > 0 && (
+        <li className="group/row">
+            <div className={`relative ${row} min-h-11`}>
+                {source === 'trello' ? <ViewColumnsIcon className={rowIcon} /> : <TicketIcon className={rowIcon} />}
+                <div className="flex min-w-0 items-center gap-2">
+                    <RowTitle href={url}>{title}</RowTitle>
+                    <Reference>{label}</Reference>
+                </div>
+                {links.agents.length > 0 ? (
                     <span
                         title={links.agents
                             .map((agent) => `Solo agent “${agent.name}”, running in ${agent.project}`)
                             .join('\n')}
-                        className="inline-flex flex-none items-center gap-1.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs whitespace-nowrap text-stone-500"
+                        className="inline-flex h-5 items-center gap-1.5 justify-self-start rounded-full bg-stone-100 px-2 text-xs whitespace-nowrap text-stone-500"
                     >
                         <span className="size-1.5 rounded-full bg-stone-900" />
                         Agent running
                     </span>
+                ) : (
+                    <span />
                 )}
-                {status &&
-                    (isProblem ? (
-                        <span
-                            className={`text-xs font-semibold whitespace-nowrap text-[#f53003] ${canStartAgent ? 'group-hover/row:invisible' : ''}`}
-                        >
-                            {status}
-                        </span>
-                    ) : (
-                        <span
-                            className={`inline-flex h-5 items-center rounded-full bg-stone-100 px-2 text-xs whitespace-nowrap text-stone-500 ${canStartAgent ? 'group-hover/row:invisible' : ''}`}
-                        >
-                            {status}
-                        </span>
-                    ))}
+                {status === null ? (
+                    <span />
+                ) : isProblem ? (
+                    <span
+                        className={`justify-self-end text-xs font-semibold whitespace-nowrap text-[#f53003] ${hidesOnHover}`}
+                    >
+                        {status}
+                    </span>
+                ) : (
+                    <span
+                        className={`inline-flex h-5 items-center justify-self-end rounded-full bg-stone-100 px-2 text-xs whitespace-nowrap text-stone-500 ${hidesOnHover}`}
+                    >
+                        {status}
+                    </span>
+                )}
                 {canStartAgent && (
                     <span className="absolute top-1/2 right-3 -translate-y-1/2">
                         <StartAgentMenu
@@ -92,16 +94,38 @@ export default function TaskRow({
             </div>
 
             {links.pullRequests.map((pull) => (
-                <div key={pull.url} className="flex items-center gap-2.5 py-1.5 pr-3 pl-[86px]">
-                    <PullRequestIcon />
-                    <a href={pull.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-stone-500">
-                        {repositoryName(pull.repository)} #{pull.number}
-                    </a>
-                    <span className="min-w-0 truncate">{withoutKey(pull.title, label)}</span>
-                    <span className="flex-1" />
-                    <Statuses statuses={pull.statuses} />
-                </div>
+                <PullRequestRow key={pull.url} pull={pull} taskKey={label} />
             ))}
         </li>
+    );
+}
+
+/** A pull request under its task: what it needs from you in the status column, the rest after its number. */
+function PullRequestRow({ pull, taskKey }: { pull: PullRequest; taskKey: string }) {
+    const signal = pull.statuses.find((status) => status.tone !== 'neutral');
+    const details = pull.statuses.filter((status) => status.tone === 'neutral').map((status) => status.label);
+
+    return (
+        <div className={`${row} -mt-1.5 min-h-9 pb-1.5 pl-9`}>
+            <PullRequestIcon className={rowIcon} />
+            <div className="flex min-w-0 items-center gap-2">
+                <RowTitle href={pull.url} small>
+                    {withoutKey(pull.title, taskKey)}
+                </RowTitle>
+                <Reference>{[`${repositoryName(pull.repository)} #${pull.number}`, ...details].join(' · ')}</Reference>
+            </div>
+            {signal ? <Signal status={signal} /> : <span />}
+            {signal?.tone === 'ready' ? (
+                <a href={pull.url} target="_blank" rel="noreferrer" className={outlineButton}>
+                    Merge
+                </a>
+            ) : signal?.label.includes('Checks failing') ? (
+                <a href={`${pull.url}/checks`} target="_blank" rel="noreferrer" className={outlineButton}>
+                    View checks
+                </a>
+            ) : (
+                <span />
+            )}
+        </div>
     );
 }

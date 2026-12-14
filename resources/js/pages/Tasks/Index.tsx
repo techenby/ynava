@@ -145,8 +145,9 @@ function Source({
     children: ReactNode;
 }) {
     return (
-        <section>
-            <h2 className="mt-7 mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase">
+        // A board after another sits under a rule, further off, so its status groups don't read as the last one's.
+        <section className="mt-7 [section+&]:mt-12 [section+&]:border-t [section+&]:border-stone-200 [section+&]:pt-7">
+            <h2 className="mb-2.5 text-[13px] font-bold tracking-[0.05em] text-stone-500 uppercase [section+section>&]:mb-3">
                 {name}
                 {kind && <span className="font-normal tracking-normal normal-case"> · {kind}</span>}
                 <span className="ml-1.5 font-normal tracking-normal">{count}</span>
@@ -159,7 +160,7 @@ function Source({
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
     return (
         <>
-            <h3 className="mt-4 mb-2 flex items-baseline gap-1.5 text-xs font-semibold text-stone-500 [h2+&]:mt-0">
+            <h3 className="mt-4 mb-2 flex items-baseline gap-1.5 text-xs font-normal text-stone-500 [h2+&]:mt-0">
                 {title}
                 <span className="font-normal">{count}</span>
             </h3>

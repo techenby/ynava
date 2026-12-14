@@ -1,4 +1,5 @@
-use laravel::process;
+use laravel::prelude::*;
+use laravel::{process, task};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +38,9 @@ pub struct Process {
     pub id: u64,
     pub name: String,
     pub kind: String,
+    /// Such as "running" or "stopped".
+    #[serde(skip_serializing, default)]
+    pub status: String,
     #[serde(skip_serializing)]
     project_id: u64,
     #[serde(skip_serializing, default)]
@@ -191,6 +195,33 @@ pub async fn start_agent(
     Ok(())
 }
 
+/// Every process in a project, running or stopped.
+pub async fn processes_in(project_id: u64) -> laravel::Result<Vec<Process>> {
+    let project_id = project_id.to_string();
+    let processes: Processes = solo(&["processes", "list", "--project-id", &project_id, "--limit", "200"]).await?;
+
+    Ok(processes.processes)
+}
+
+/// Start a stopped process again, and wait until its terminal has settled, so an agent is ready for a message.
+pub async fn start_and_settle(process_id: u64) -> laravel::Result<()> {
+    let id = process_id.to_string();
+    solo::<serde_json::Value>(&["processes", "start", &id]).await?;
+
+    // Nothing says when an agent is ready, so wait until its screen stops changing, for up to 20 seconds...
+    let mut last: Option<String> = None;
+    for _ in 0..40 {
+        task::sleep(500.milliseconds()).await;
+        let output: Output = solo(&["processes", "output", &id, "--lines", "40"]).await?;
+        if !output.text.trim().is_empty() && last.as_deref() == Some(output.text.as_str()) {
+            break;
+        }
+        last = Some(output.text);
+    }
+
+    Ok(())
+}
+
 /// Type a message into a running agent and press Enter, as if the user had.
 pub async fn send_input(process_id: u64, text: &str) -> laravel::Result<()> {
     let process_id = process_id.to_string();
@@ -246,6 +277,12 @@ struct Response<T> {
 #[derive(Deserialize)]
 struct Projects {
     projects: Vec<Project>,
+}
+
+#[derive(Deserialize)]
+struct Output {
+    #[serde(default)]
+    text: String,
 }
 
 #[derive(Deserialize)]
