@@ -91,6 +91,8 @@ fn environment(app: &AppHandle) -> Result<Vec<(String, String)>, Box<dyn Error>>
 
     env.extend(dotenvy::from_path_iter(&path)?.collect::<Result<Vec<_>, _>>()?);
     env.extend([
+        ("DB_CONNECTION".into(), "sqlite".into()),
+        ("DATABASE_URL".into(), database_url(app)?),
         ("APP_ENV".into(), "production".into()),
         ("APP_DEBUG".into(), "false".into()),
         ("APP_URL".into(), url().as_str().trim_end_matches('/').into()),
@@ -99,6 +101,14 @@ fn environment(app: &AppHandle) -> Result<Vec<(String, String)>, Box<dyn Error>>
     ]);
 
     Ok(env)
+}
+
+/// The app's data lives beside its settings, not in the bundle, which is replaced on every install.
+fn database_url(app: &AppHandle) -> Result<String, Box<dyn Error>> {
+    let dir = app.path().app_data_dir()?;
+    fs::create_dir_all(&dir)?;
+
+    Ok(format!("sqlite://{}?mode=rwc&journal_mode=wal", dir.join("database.sqlite").display()))
 }
 
 fn login_shell_path() -> Option<String> {

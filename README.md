@@ -26,7 +26,6 @@ Built with [Laravel for Rust](https://laravel.com/rust), Inertia, React, [Flux f
 ## Requirements
 
 - Rust and Node.js
-- PostgreSQL
 - These CLIs, installed and signed in:
   - [`gh`](https://cli.github.com) for GitHub
   - [`jira`](https://github.com/ankitpokhrel/jira-cli) for Jira
@@ -40,7 +39,7 @@ npm install
 cp .env.example .env
 ```
 
-In `.env`, point `DATABASE_URL` at your database, then fill in:
+ynava keeps its data in SQLite, at `storage/app/database.sqlite`. In `.env`, fill in:
 
 ```sh
 # Comma-separated board IDs or short links (trello.com/b/{board}/...)
@@ -81,7 +80,7 @@ mkdir -p ~/Library/Application\ Support/com.techenby.ynava
 cp .env ~/Library/Application\ Support/com.techenby.ynava/.env
 ```
 
-It runs the migrations each time it opens. The server's log is in `~/Library/Logs/com.techenby.ynava/server.log`. Build and install again to pick up new changes.
+It keeps its data in `database.sqlite` in the same folder, and runs the migrations each time it opens. The server's log is in `~/Library/Logs/com.techenby.ynava/server.log`. Build and install again to pick up new changes.
 
 ## Development
 
