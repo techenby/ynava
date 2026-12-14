@@ -61,8 +61,8 @@ interface Thread {
     kind: Kind;
     body: string;
     status: 'draft' | 'sent';
-    sentTo: string | null;
-    sentAt: string | null;
+    sent_to: string | null;
+    sent_at: string | null;
 }
 
 interface Props {
@@ -556,14 +556,14 @@ function key({ path, side, line }: Anchor): string {
 function ThreadStatus({ thread }: { thread: Thread }) {
     const now = useNow();
 
-    if (thread.status === 'draft' || thread.sentAt === null) {
+    if (thread.status === 'draft' || thread.sent_at === null) {
         return <span className="text-stone-500">Draft</span>;
     }
 
     return (
         <span className="text-stone-500">
-            Sent to <span className="font-mono">{thread.sentTo}</span> ·{' '}
-            <time dateTime={thread.sentAt}>{timeAgo(thread.sentAt, now)}</time>
+            Sent to <span className="font-mono">{thread.sent_to}</span> ·{' '}
+            <time dateTime={thread.sent_at}>{timeAgo(thread.sent_at, now)}</time>
         </span>
     );
 }
